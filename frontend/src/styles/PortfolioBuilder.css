@@ -45,6 +45,8 @@
 .portfolio-views summary { cursor: pointer; margin-top: 10px; }
 .portfolio-views ol { padding: 0; max-height: 155px; overflow: auto; }
 .portfolio-views li { display: flex; justify-content: space-between; padding: 5px; }
+.portfolio-builder-page .portfolio-form { padding: 0; }
+.portfolio-builder-page .portfolio-main { min-width: 0; }
 .portfolio-editor-fields {
     margin: 0;
     padding: 0;

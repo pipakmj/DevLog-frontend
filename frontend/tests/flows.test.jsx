@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { AuthContext } from "../src/context/AuthContext";
 import api from "../src/api/axiosInstance";
@@ -35,6 +35,19 @@ const button = (name) => screen.getByRole("button", { name });
 const change = (input, value) => fireEvent.change(input, { target: { value } });
 const fill = (placeholder, value) => change(screen.getByPlaceholderText(placeholder), value);
 const click = (name) => fireEvent.click(button(name));
+
+// jsdom does not implement native dialog methods. Chrome exercises focus, dismissal and the top layer.
+const needsDialogStub = !HTMLDialogElement.prototype.showModal;
+beforeAll(() => {
+  if (!needsDialogStub) return;
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+});
+afterAll(() => {
+  if (!needsDialogStub) return;
+  delete HTMLDialogElement.prototype.showModal;
+  delete HTMLDialogElement.prototype.close;
+});
 
 let adapter;
 beforeEach(() => {
@@ -78,6 +91,37 @@ it("autosaves the latest title privately and publishes only on explicit save", a
     .toMatchObject({ portfolioTitle: "Release", status: "COMPLETED", draftVersion: "v2" });
 });
 
+it("starts with basic and carries template-only edits through draft and publish", async () => {
+  loadBuilder();
+  adapter.mockImplementationOnce(reply("v1")).mockImplementationOnce(reply({ portfolioId: 17, draftVersion: "v2" }));
+  await screen.findByDisplayValue("Original");
+  expect(screen.getByRole("radio", { name: "기본형" }).checked).toBe(true);
+  fireEvent.click(screen.getByRole("radio", { name: "취업용" }));
+  await screen.findByText("비공개 임시저장 완료", {}, { timeout: 3000 });
+  expect(JSON.parse(request(2, "put", "/api/projects/8/portfolio/draft").data))
+    .toMatchObject({ status: "DRAFT", templateId: "CAREER", overview: "Original" });
+  expect(adapter).toHaveBeenCalledTimes(3);
+  click("저장하기");
+  await waitFor(() => expect(adapter).toHaveBeenCalledTimes(4));
+  expect(JSON.parse(request(3, "patch", "/api/portfolios/17").data))
+    .toMatchObject({ status: "COMPLETED", templateId: "CAREER", draftVersion: "v1" });
+});
+
+it("previews the private choice locally and changes layout without recording a view", async () => {
+  loadBuilder({ version: "v1", content: { ...savedPortfolio, templateId: "TECHNICAL" } });
+  await screen.findByDisplayValue("Original");
+  expect(screen.getByRole("radio", { name: "기술 중심형" }).checked).toBe(true);
+  click("공유 화면 미리보기");
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByRole("article").dataset.template).toBe("TECHNICAL");
+  expect(dialog.getByText("Original")).toBeTruthy();
+  change(dialog.getByLabelText("미리보기 템플릿"), "CAREER");
+  expect(dialog.getByRole("article").dataset.template).toBe("CAREER");
+  click("닫기");
+  expect(screen.getByRole("radio", { name: "취업용" }).checked).toBe(true);
+  expect(adapter).toHaveBeenCalledTimes(2);
+});
+
 it("blocks publication on draft conflict without discarding the edit", async () => {
   loadBuilder();
   adapter.mockImplementationOnce(reject(409, "다른 창의 수정 내용이 있습니다."));
@@ -109,10 +153,12 @@ it("previews current edits without publishing or creating a share link", async (
   adapter.mockImplementationOnce(reply({}));
   await screen.findByDisplayValue("Original");
   change(screen.getByLabelText("포트폴리오 제목"), "Preview");
+  fireEvent.click(screen.getByRole("radio", { name: "기술 중심형" }));
   click("PDF 미리보기 및 다운로드");
   const link = await screen.findByText("PDF 다운로드");
-  expect(link.getAttribute("download")).toBe("Preview-portfolio.pdf");
-  expect(JSON.parse(request(2, "post", "/api/portfolios/preview").data).portfolioTitle).toBe("Preview");
+  expect(link.getAttribute("download")).toBe("Preview-portfolio-기술 중심형.pdf");
+  expect(JSON.parse(request(2, "post", "/api/portfolios/preview").data))
+    .toMatchObject({ portfolioTitle: "Preview", templateId: "TECHNICAL" });
   click("닫기");
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:preview");
   expect(adapter).toHaveBeenCalledTimes(3);
@@ -300,6 +346,25 @@ it("opens a public portfolio and shows only enabled technologies", async () => {
   expect(screen.getByText("React")).toBeTruthy();
   expect(screen.queryByText("Vue")).toBeNull();
 });
+it.each([
+  ["CAREER", "CAREER", ["성과와 지표", "담당 업무와 기여", "프로젝트 개요"]],
+  ["TECHNICAL", "TECHNICAL", ["문제 해결", "주요 기능", "프로젝트 개요"]],
+  ["unknown", "BASIC", ["Key Outcomes & Impact", "Overview", "Responsibilities"]],
+])("uses the stored layout on a shared page for %s", async (templateId, expected, headings) => {
+  adapter.mockImplementationOnce(reply({ ...savedPortfolio, templateId, images: null, githubUrls: ["https://github.com/demo/app"] }));
+  openShared();
+  const doc = await screen.findByRole("article");
+  expect(doc.dataset.template).toBe(expected);
+  const titles = Array.from(doc.querySelectorAll("section h2"), node => node.textContent.replace(/^\d+/, ""));
+  expect(titles.slice(0, 3)).toEqual(headings);
+  for (const value of ["Original", "Owner", "Complete", "Login", "Issue", "Fixed", "Java", "demo/app"]) {
+    expect(screen.getByText(value)).toBeTruthy();
+  }
+  expect(screen.queryByText("1인 개발 (Solo)")).toBeNull();
+  expect(screen.queryByText("핵심 개발자")).toBeNull();
+  expect(adapter).toHaveBeenCalledTimes(1);
+});
+
 it("shows a way home when the portfolio link has been revoked", async () => {
   adapter.mockImplementationOnce(reject(404, "공유 종료"));
   openShared();

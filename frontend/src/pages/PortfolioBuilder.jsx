@@ -1,4 +1,6 @@
 import { createPortal } from "react-dom";
+import PortfolioTemplatePicker from "../components/PortfolioTemplatePicker";
+import { portfolioTemplate } from "../utils/portfolioTemplates";
 import PortfolioViews from "../components/PortfolioViews";
 import { usePortfolioDraft } from "../hooks/usePortfolioDraft";
 import RepositoryLinks from "../components/RepositoryLinks";
@@ -74,6 +76,7 @@ const PortfolioBuilder = () => {
     const linkedProject = projects.find(project => String(project.projectId) === selectedProjectId);
     const [portfolioId, setPortfolioId] = useState(null);
     const [portfolioTitle, setPortfolioTitle] = useState('');
+    const [templateId, setTemplateId] = useState('BASIC');
     const [loadedId, setLoadedId] = useState('');
     const projectName = portfolioTitle.trim() || linkedProject?.projectName || '';
     const [overview, setOverview] = useState('');
@@ -141,6 +144,7 @@ const PortfolioBuilder = () => {
     const buildPortfolioPayload = (status = 'DRAFT') => ({
         projectId: Number(selectedProjectId),
         portfolioTitle,
+        templateId,
         overview,
         roles,
         projectPeriod,
@@ -167,7 +171,8 @@ const PortfolioBuilder = () => {
         status
     });
 
-    const { begin, flush, published, notice } = usePortfolioDraft(loadedId, JSON.stringify(buildPortfolioPayload()));
+    const draftPayload = buildPortfolioPayload();
+    const { begin, flush, published, notice } = usePortfolioDraft(loadedId, JSON.stringify(draftPayload));
 
     useEffect(() => {
         if (!selectedProjectId) return;
@@ -191,6 +196,7 @@ const PortfolioBuilder = () => {
 
                 setPortfolioId(exists ? saved?.id || null : null);
                 setPortfolioTitle(portfolio?.portfolioTitle ?? '');
+                setTemplateId(portfolioTemplate(draft?.templateId ?? saved?.templateId).id);
                 setOverview(portfolio?.overview || '');
                 setRoles(portfolio?.roles || '');
                 setTechStack(normalizeTechStack(portfolio?.techStack || selectedProject?.techStack || []));
@@ -425,7 +431,8 @@ const PortfolioBuilder = () => {
         try {
             const { data } = await createPortfolioPreview(buildPortfolioPayload());
             const name = projectName.replace(/[<>:"/\\|?*]/g, '_') || 'portfolio';
-            setPreview({ url: URL.createObjectURL(data), filename: name + '-portfolio.pdf' });
+            const suffix = templateId === 'BASIC' ? '' : '-' + portfolioTemplate(templateId).label;
+            setPreview({ url: URL.createObjectURL(data), filename: name + '-portfolio' + suffix + '.pdf' });
         } catch {
             alert('PDF를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.');
         } finally {
@@ -503,9 +510,15 @@ const PortfolioBuilder = () => {
                                     placeholder={linkedProject?.projectName || '포트폴리오 제목을 입력하세요'} />
                                 <small className="draft-hint">비워 두면 프로젝트명을 사용합니다. {portfolioTitle.length}/120</small>
                             </div>
+                            <PortfolioTemplatePicker
+                                onChange={setTemplateId}
+                                portfolio={{
+                                    ...draftPayload, projectName,
+                                    githubUrls: linkedProject?.githubUrls,
+                                    githubUrl: linkedProject?.githubUrl
+                                }}
+                            />
                             <div className="form-divider" />
-
-                            {/* 신규: 요약 정보 입력 섹션 */}
                             <div className="form-group meta-summary-section">
                                 <label className="section-label">포트폴리오 요약 정보</label>
                                 <div className="meta-input-grid">
@@ -750,7 +763,7 @@ const PortfolioBuilder = () => {
                             {portfolioId && loadedId && <PortfolioViews key={portfolioId} id={portfolioId} />}
                             <div className="sidebar-actions-sticky">
                                 <p role="status" className="draft-notice">{loadedId && notice}</p>
-                                <small className="draft-hint">완료 저장 또는 공유 시 공유본에 반영됩니다.</small>
+                                <small className="draft-hint">저장하기 또는 공유하기를 누르면 공유본에 반영됩니다.</small>
                                 <div className="sidebar-action-grid">
                                     <button className="btn-sidebar btn-temp-save" type="button" onClick={() => persistPortfolio('DRAFT')} disabled={isDisabled || !selectedProjectId}>
                                         {isSaving ? '저장 중...' : '임시저장'}
@@ -773,7 +786,7 @@ const PortfolioBuilder = () => {
                         <div className="preview-modal-overlay fadeIn">
                             <div className="preview-modal scaleUp" role="dialog" aria-modal="true" aria-label="PDF 미리보기">
                                 <header className="preview-modal-header">
-                                    <h3>PDF 미리보기</h3>
+                                    <h3>PDF 미리보기 · {portfolioTemplate(templateId).label}</h3>
                                     <button className="btn-close" aria-label="닫기" onClick={() => setPreview(null)}>&times;</button>
                                 </header>
                                 <iframe title="포트폴리오 PDF" src={preview.url} className="portfolio-pdf-frame" />
