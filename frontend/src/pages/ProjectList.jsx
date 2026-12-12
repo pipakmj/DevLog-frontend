@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom';
 import { getProjects, getAllProjects } from '../api/projectApi';
 import { AuthContext } from '../context/AuthContext';
@@ -15,14 +15,7 @@ function ProjectList() {
     const { isLoggedIn } = useContext(AuthContext);
     const navigate = useNavigate();
 
-    useEffect(() => {
-        setProjects([]);
-        setPage(0);
-        setHasMore(true);
-        fetchProjects(0, true);
-    }, [viewMode]);
-
-    const fetchProjects = async (pageNum, isReset = false) => {
+    const fetchProjects = useCallback(async (pageNum, isReset = false) => {
         setIsLoading(true);
         try {
             const res = viewMode === "all"
@@ -41,7 +34,14 @@ function ProjectList() {
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [viewMode]);
+
+    useEffect(() => {
+        setProjects([]);
+        setPage(0);
+        setHasMore(true);
+        fetchProjects(0, true);
+    }, [fetchProjects]);
 
     const handleLoadMore = () => {
         const nextPage = page + 1;

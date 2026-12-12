@@ -1,0 +1,237 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { AuthContext } from "../src/context/AuthContext";
+import api from "../src/api/axiosInstance";
+import { clearSession } from "../src/api/session";
+import Signin from "../src/pages/Signin";
+import Signup from "../src/pages/Signup";
+import PostWrite from "../src/pages/PostWrite";
+import ProjectForm from "../src/pages/ProjectForm";
+import ProjectList from "../src/pages/ProjectList";
+import PortfolioBuilder from "../src/pages/PortfolioBuilder";
+import PortfolioShared from "../src/pages/PortfolioShared";
+import TechTrends from "../src/pages/TechTrends";
+import { getBookmarks } from "../src/api/bookmarkApi";
+import { fetchGitHubTrending } from "../src/api/trendApi";
+
+vi.mock("../src/api/bookmarkApi", () => ({ getBookmarks: vi.fn() }));
+vi.mock("../src/api/trendApi", () => ({ fetchGitHubTrending: vi.fn() }));
+vi.mock("@uiw/react-md-editor", () => ({
+  default: ({ value, onChange }) => (
+    <textarea aria-label="본문" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+  commands: { image: {}, getCommands: () => [] },
+}));
+
+const originalAdapter = api.defaults.adapter;
+const reply = (data) => async (config) => ({ config, status: 200, headers: {}, data: { data } });
+const reject = (status, message) => async (config) => {
+  throw Object.assign(new Error(message), { config, response: { status, data: { message } } });
+};
+const login = vi.fn();
+const button = (name) => screen.getByRole("button", { name });
+const change = (input, value) => fireEvent.change(input, { target: { value } });
+const fill = (placeholder, value) => change(screen.getByPlaceholderText(placeholder), value);
+const click = (name) => fireEvent.click(button(name));
+
+let adapter;
+beforeEach(() => {
+  clearSession();
+  vi.clearAllMocks();
+  vi.stubGlobal("alert", vi.fn());
+  vi.stubGlobal("scrollTo", vi.fn());
+  // Exercise the actual Axios interceptors and request encoding without any network calls.
+  adapter = vi.fn(async () => {
+    throw new Error("Unexpected request");
+  });
+  api.defaults.adapter = adapter;
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  api.defaults.adapter = originalAdapter;
+  clearSession();
+});
+
+function show(element, entry = "/", path = "/", isLoggedIn = true) {
+  render(
+    <MemoryRouter initialEntries={[entry]}>
+      <AuthContext.Provider value={{ isLoggedIn, login }}>
+        <Routes>
+          <Route path={path} element={element} />
+          <Route path="/signin" element={<span>Sign in page</span>} />
+          <Route path="/project/add" element={<span>Return to project</span>} />
+          <Route path="/posts" element={<span>All posts</span>} />
+          <Route path="/projectlist" element={<span>All projects</span>} />
+        </Routes>
+      </AuthContext.Provider>
+    </MemoryRouter>,
+  );
+}
+
+function request(index, method, url) {
+  const config = adapter.mock.calls[index][0];
+  expect(config).toMatchObject({ method, url });
+  return config;
+}
+
+const email = "author+ci@example.test";
+const password = "Example1234";
+
+it("keeps failed sign-ins on the form, then returns the user to the protected page", async () => {
+  const session = { id: 7, nickname: "Reader", accessToken: "example" };
+  adapter.mockImplementationOnce(reject(401, "로그인 실패")).mockImplementationOnce(reply(session));
+  show(<Signin />, { pathname: "/", state: { from: "/project/add" } }, "/", false);
+  fill("name@example.com", email);
+  fill("••••••••", password);
+  click("로그인");
+  await screen.findByText("로그인 실패");
+  expect(login).not.toHaveBeenCalled();
+  click("로그인");
+  await screen.findByText("Return to project");
+  expect(JSON.parse(request(1, "post", "/auth/signin").data)).toEqual({ email, password });
+  expect(login).toHaveBeenCalledExactlyOnceWith(session);
+});
+
+it("requires a valid code, matching passwords and consent before creating an account", async () => {
+  adapter
+    .mockImplementationOnce(reply(true))
+    .mockImplementationOnce(reply(false))
+    .mockImplementationOnce(reply(true))
+    .mockImplementationOnce(reply({}));
+  show(<Signup />, "/", "/", false);
+  const submit = button("계정 만들러 가기");
+  fill("name@example.com", email);
+  fill("멋진 닉네임", "Reader");
+  fill("영문, 숫자 포함 8자 이상", password);
+  fill("••••••••", password);
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(submit.disabled).toBe(true);
+  click("코드 전송");
+  const input = await screen.findByPlaceholderText("6자리 인증번호 입력");
+  expect(new URLSearchParams(request(0, "post", "/auth/signup/send-code").data).get("email")).toBe(
+    email,
+  );
+  change(input, "123456");
+  click("확인");
+  await screen.findByText("잘못된 인증 코드입니다.");
+  expect(submit.disabled).toBe(true);
+  change(input, "654321");
+  click("확인");
+  await screen.findByText(/이메일 인증이 완료/);
+  expect(JSON.parse(request(2, "post", "/auth/signup/verify-code").data)).toEqual({
+    email,
+    code: "654321",
+  });
+  expect(screen.getByPlaceholderText("name@example.com").disabled).toBe(true);
+  fill("••••••••", "different");
+  expect(submit.disabled).toBe(true);
+  fill("••••••••", password);
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(submit);
+  await screen.findByText("Sign in page");
+  expect(JSON.parse(request(3, "post", "/auth/signup").data)).toMatchObject({
+    email,
+    password,
+    nickname: "Reader",
+  });
+  expect(adapter).toHaveBeenCalledTimes(4);
+});
+
+it("saves a new TIL with the selected project and deduplicated tags", async () => {
+  adapter.mockImplementationOnce(reply([{ id: 8, title: "Atlas" }])).mockImplementationOnce(reply({}));
+  show(<PostWrite />);
+  await screen.findByRole("option", { name: "Atlas" });
+  request(0, "get", "/api/project/mine/post");
+  fill("제목을 입력하세요...", "TIL");
+  change(screen.getByRole("combobox"), "8");
+  change(screen.getByLabelText("본문"), "Notes");
+  const tags = screen.getByPlaceholderText("태그 입력 후 Enter");
+  for (const tag of ["react", "react", "js"]) {
+    change(tags, tag);
+    fireEvent.keyDown(tags, { key: "Enter" });
+  }
+  click("로그 기록하기");
+  await screen.findByText("All posts");
+  expect(JSON.parse(request(1, "post", "/api/posts").data)).toEqual({
+    title: "TIL",
+    content: "Notes",
+    projectId: "8",
+    tags: "react,js",
+  });
+});
+
+it("creates a project and returns to the list", async () => {
+  adapter.mockImplementationOnce(reply({}));
+  show(<ProjectForm />);
+  fill("제목을 입력하세요", "Atlas");
+  fill("프로젝트에 대해 설명해주세요", "Project notes");
+  click("프로젝트 생성");
+  await screen.findByText("All projects");
+  expect(JSON.parse(request(0, "post", "/api/project/create").data)).toMatchObject({
+    title: "Atlas",
+    description: "Project notes",
+    thumbnail: expect.stringMatching(/^https:/),
+  });
+});
+
+it("resets project list when switching between public and personal projects", async () => {
+  const page = (title) => reply({ content: [{ id: 8, title }], hasNext: false });
+  adapter.mockImplementationOnce(page("Public")).mockImplementationOnce(page("Mine"));
+  show(<ProjectList />);
+  await screen.findByRole("heading", { name: "Public" });
+  click("My Projects");
+  await screen.findByRole("heading", { name: "Mine" });
+  expect(screen.queryByRole("heading", { name: "Public" })).toBeNull();
+  request(0, "get", "/api/project/all?page=0&size=9");
+  request(1, "get", "/api/project/mine?page=0&size=9");
+  expect(adapter).toHaveBeenCalledTimes(2);
+});
+
+it("loads the saved portfolio for the selected project", async () => {
+  adapter
+    .mockImplementationOnce(reply({ content: [{ projectId: 8, projectName: "Atlas" }] }))
+    .mockImplementationOnce(
+      reply({ exists: true, portfolio: { id: 17, projectName: "Atlas", overview: "Saved overview" } }),
+    );
+  show(<PortfolioBuilder />);
+  await screen.findByDisplayValue("Saved overview");
+  request(0, "get", "/api/portfolio-builder/projects?page=0&size=20");
+  request(1, "get", "/api/projects/8/portfolio");
+  expect(screen.getByRole("option", { name: "Atlas" }).selected).toBe(true);
+});
+
+function openShared() {
+  show(<PortfolioShared />, "/portfolio/share/sample", "/portfolio/share/:shareToken", false);
+}
+it("opens a public portfolio and shows only enabled technologies", async () => {
+  adapter.mockImplementationOnce(
+    reply({ projectName: "Atlas", overview: "Build story", techStack: { React: true, Vue: false } }),
+  );
+  openShared();
+  await screen.findByRole("heading", { name: "Atlas" });
+  expect(request(0, "get", "/api/portfolios/share/sample").headers.Authorization).toBeUndefined();
+  expect(screen.getByText("Build story")).toBeTruthy();
+  expect(screen.getByText("React")).toBeTruthy();
+  expect(screen.queryByText("Vue")).toBeNull();
+});
+it("shows a way home when the portfolio link has been revoked", async () => {
+  adapter.mockImplementationOnce(reject(404, "공유 종료"));
+  openShared();
+  await screen.findByText("공유 종료");
+  expect(screen.getByRole("link", { name: "홈으로 돌아가기" }).getAttribute("href")).toBe("/");
+  expect(adapter).toHaveBeenCalledTimes(1);
+});
+
+it("changes trend filters without reloading the user's bookmarks", async () => {
+  getBookmarks.mockResolvedValue([]);
+  fetchGitHubTrending.mockResolvedValue([]);
+  show(<TechTrends />);
+  const option = await screen.findByRole("option", { name: "This Month" });
+  change(option.parentElement, "month");
+  await waitFor(() => expect(fetchGitHubTrending).toHaveBeenLastCalledWith("", "month"));
+  expect(getBookmarks).toHaveBeenCalledTimes(1);
+});

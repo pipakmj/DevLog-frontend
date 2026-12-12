@@ -1,4 +1,4 @@
-import { useEffect, useState, useContext, useCallback } from 'react';
+import { useEffect, useEffectEvent, useState, useContext, useCallback } from 'react';
 import { fetchGitHubTrending, fetchHackerNews, fetchDevToArticles } from '../api/trendApi';
 import { getBookmarks, addBookmark, removeBookmark } from '../api/bookmarkApi';
 import { AuthContext } from '../context/AuthContext';
@@ -103,15 +103,6 @@ export default function TechTrends() {
     const [devtoData, setDevtoData] = useState(null);
     const [bookmarks, setBookmarks] = useState([]);
 
-    // 북마크 초기 로드 및 로그인 상태 변경 시 데이터 동기화
-    useEffect(() => {
-        if (isLoggedIn) {
-            fetchData('bookmarks');
-        } else {
-            setBookmarks([]);
-        }
-    }, [isLoggedIn]);
-
     const showToast = (message, type = 'add') => {
         setToast({ show: true, message, type });
         setTimeout(() => setToast(prev => ({ ...prev, show: false })), 2000);
@@ -159,6 +150,16 @@ export default function TechTrends() {
             setIsLoading(false);
         }
     }, [isLoggedIn, language, period, hnCategory, devtoTag]); // 상태 의존성 추가
+
+    // 다른 탭의 필터 변경으로 북마크를 다시 요청하지 않는다.
+    const loadBookmarks = useEffectEvent(() => fetchData('bookmarks'));
+    useEffect(() => {
+        if (isLoggedIn) {
+            loadBookmarks();
+        } else {
+            setBookmarks([]);
+        }
+    }, [isLoggedIn]);
 
     useEffect(() => {
         fetchData(activeTab);

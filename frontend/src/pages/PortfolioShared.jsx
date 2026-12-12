@@ -197,7 +197,7 @@ const PortfolioShared = () => {
                                     techStack.map(t => <span key={t} className="tech-pill">{t}</span>)
                                 ) : (
                                     Object.entries(techStack || {})
-                                        .filter(([_, active]) => active)
+                                        .filter(([, active]) => active)
                                         .map(([t]) => <span key={t} className="tech-pill">{t}</span>)
                                 )}
                             </div>
