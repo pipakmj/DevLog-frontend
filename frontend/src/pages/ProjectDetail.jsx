@@ -1,3 +1,4 @@
+import { updateMeta } from '../utils/seo';
 import { useContext, useEffect, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { deleteProject, getDetailProject } from '../api/projectApi';
@@ -13,6 +14,9 @@ function ProjectDetail() {
 
 function ProjectContent({ projectId }) {
     const [project, setProject] = useState(null);
+    useEffect(() => {
+        if (project) updateMeta(window.location.pathname, project);
+    }, [project]);
     const [commits, setCommits] = useState([]);
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(false);

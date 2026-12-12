@@ -1,8 +1,20 @@
 {
-    "rewrites": [
-        {
-            "source": "/(.*)",
-            "destination": "/index.html"
-        }
-    ]
+  "headers": [
+    {"source":"/signin","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/signup","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/mypage","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/passwordreset","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/forgot-password","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/portfolio/:path*","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/posts/edit/:path*","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/posts/write","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/project/add","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/project/edit/:path*","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]}
+  ],
+  "rewrites": [
+    {"source":"/posts","destination":"/posts.html"},
+    {"source":"/projectlist","destination":"/projectlist.html"},
+    {"source":"/trends","destination":"/trends.html"},
+    {"source":"/(.*)","destination":"/index.html"}
+  ]
 }

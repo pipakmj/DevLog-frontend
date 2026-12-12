@@ -1,3 +1,4 @@
+import { updateMeta } from '../utils/seo';
 import { displayImage } from '../utils/images';
 import React, { lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -27,6 +28,9 @@ function PostContent({ postId }) {
     const { isLoggedIn, user } = useContext(AuthContext);
     const navigate = useNavigate();
     const [post, setPost] = useState(null);
+    useEffect(() => {
+        if (post) updateMeta(window.location.pathname, post);
+    }, [post]);
     const [isLoading, setIsLoading] = useState(true);
     const [likes, setLikes] = useState(null);
     const [isLiked, setIsLiked] = useState(false);
