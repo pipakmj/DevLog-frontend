@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import PortfolioViews from "../components/PortfolioViews";
+import { usePortfolioDraft } from "../hooks/usePortfolioDraft";
 import RepositoryLinks from "../components/RepositoryLinks";
 import { displayImage } from '../utils/images';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -5,7 +8,6 @@ import {
     createPortfolio,
     createPortfolioPreview,
     createPortfolioShareLink,
-    downloadPortfolioPdf,
     getPortfolioAiFeedback,
     getPortfolioBuilderProjects,
     getProjectPortfolio,
@@ -71,7 +73,9 @@ const PortfolioBuilder = () => {
     const [selectedProjectId, setSelectedProjectId] = useState('');
     const linkedProject = projects.find(project => String(project.projectId) === selectedProjectId);
     const [portfolioId, setPortfolioId] = useState(null);
-    const [projectName, setProjectName] = useState('');
+    const [portfolioTitle, setPortfolioTitle] = useState('');
+    const [loadedId, setLoadedId] = useState('');
+    const projectName = portfolioTitle.trim() || linkedProject?.projectName || '';
     const [overview, setOverview] = useState('');
     const [roles, setRoles] = useState('');
     const [techStack, setTechStack] = useState(normalizeTechStack());
@@ -86,7 +90,16 @@ const PortfolioBuilder = () => {
     const [aiScore, setAiScore] = useState(null);
     const [aiUsageNotice, setAiUsageNotice] = useState('');
     const [isGenerating, setIsGenerating] = useState(false);
-    const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+    const [preview, setPreview] = useState(null);
+    useEffect(() => {
+        if (!preview) return;
+        const escape = event => { if (event.key === "Escape") setPreview(null); };
+        window.addEventListener("keydown", escape);
+        return () => {
+            URL.revokeObjectURL(preview.url);
+            window.removeEventListener("keydown", escape);
+        };
+    }, [preview]);
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -120,93 +133,14 @@ const PortfolioBuilder = () => {
         fetchProjects();
     }, []);
 
-    useEffect(() => {
-        if (!selectedProjectId) return;
-
-        const fetchPortfolio = async () => {
-            setIsLoading(true);
-            try {
-                const selectedProject = projects.find((p) => String(p.projectId) === String(selectedProjectId));
-                const response = await getProjectPortfolio(selectedProjectId);
-                const data = getResponseData(response);
-                const portfolio = data?.portfolio || data;
-                const exists = data?.exists ?? Boolean(portfolio?.id);
-
-                setPortfolioId(exists ? portfolio?.id || null : null);
-                setProjectName(portfolio?.projectName || selectedProject?.projectName || '');
-                setOverview(portfolio?.overview || '');
-                setRoles(portfolio?.roles || '');
-                setTechStack(normalizeTechStack(portfolio?.techStack || selectedProject?.techStack || []));
-                setMetrics(portfolio?.metrics || '');
-                setFeatures(portfolio?.features || []);
-                setTroubleshoots(portfolio?.troubleshoots || []);
-                setArchitectureImg(normalizeImageItem(portfolio?.images?.architecture));
-                setErdImg(normalizeImageItem(portfolio?.images?.erd));
-                setUiImgs((portfolio?.images?.ui || []).map(normalizeImageItem));
-
-                // 요약 정보 세팅 (저장된 정보 우선, 없으면 프로젝트 기본 정보 사용)
-                setProjectPeriod(portfolio?.projectPeriod || (selectedProject?.startDate || selectedProject?.endDate
-                    ? `${selectedProject?.startDate || ''} - ${selectedProject?.endDate || ''}`
-                    : ''));
-                setTeamSize(portfolio?.teamSize || selectedProject?.teamSize || selectedProject?.developerCount || '');
-                setPrimaryRole(portfolio?.primaryRole || selectedProject?.myRole || '');
-
-                setSuggestions([]);
-            } catch (error) {
-                const selectedProject = projects.find((p) => String(p.projectId) === String(selectedProjectId));
-                setPortfolioId(selectedProject?.portfolioId || null);
-                setProjectName(selectedProject?.projectName || '');
-                setTechStack(normalizeTechStack(selectedProject?.techStack || []));
-                setOverview('');
-                setRoles('');
-                setMetrics('');
-                setFeatures([]);
-                setTroubleshoots([]);
-                setArchitectureImg(createImageItem());
-                setErdImg(createImageItem());
-                setUiImgs([]);
-                setProjectPeriod('');
-                setTeamSize('');
-                setPrimaryRole('');
-                setSuggestions([]);
-
-                const message = error.response?.data?.message || '선택한 프로젝트의 포트폴리오 정보를 불러오지 못했습니다.';
-                alert(message);
-            } finally {
-                setIsLoading(false);
-            }
-        };
-
-        fetchPortfolio();
-    }, [projects, selectedProjectId]);
-
     const selectedTechs = useMemo(
         () => Object.entries(techStack).filter(([, isChecked]) => isChecked).map(([tech]) => tech),
         [techStack]
     );
 
-    const generatedDate = new Date().toLocaleDateString('ko-KR');
-    const pdfTotalPages = 1 + [
-        overview.trim(),
-        roles.trim(),
-        selectedTechs.length > 0,
-        features.length > 0,
-        architectureImg.src,
-        erdImg.src,
-        uiImgs.length > 0,
-        troubleshoots.length > 0,
-        metrics.trim()
-    ].filter(Boolean).length;
-
-    const summaryItems = [
-        { label: '프로젝트 기간', value: projectPeriod || '미입력' },
-        { label: '개발 인원', value: teamSize || '미입력' },
-        { label: '담당 역할', value: primaryRole || '미입력' },
-        { label: '기술 스택', value: selectedTechs.length > 0 ? selectedTechs.join(', ') : '기술 스택 미입력' }
-    ];
-
     const buildPortfolioPayload = (status = 'DRAFT') => ({
         projectId: Number(selectedProjectId),
+        portfolioTitle,
         overview,
         roles,
         projectPeriod,
@@ -233,6 +167,76 @@ const PortfolioBuilder = () => {
         status
     });
 
+    const { begin, flush, published, notice } = usePortfolioDraft(loadedId, JSON.stringify(buildPortfolioPayload()));
+
+    useEffect(() => {
+        if (!selectedProjectId) return;
+
+        let active = true;
+        const fetchPortfolio = async () => {
+            setIsLoading(true);
+            try {
+                const selectedProject = projects.find((p) => String(p.projectId) === String(selectedProjectId));
+                const response = await getProjectPortfolio(selectedProjectId);
+                if (!active) return;
+                const data = getResponseData(response);
+                const saved = data?.portfolio || data;
+                const exists = data?.exists ?? Boolean(saved?.id);
+                const draft = begin(selectedProjectId, data?.draft);
+                const portfolio = draft || saved;
+                setLoadedId(selectedProjectId);
+                setAiScore(null);
+                setAiUsageNotice('');
+                setNewTechName('');
+
+                setPortfolioId(exists ? saved?.id || null : null);
+                setPortfolioTitle(portfolio?.portfolioTitle ?? '');
+                setOverview(portfolio?.overview || '');
+                setRoles(portfolio?.roles || '');
+                setTechStack(normalizeTechStack(portfolio?.techStack || selectedProject?.techStack || []));
+                setMetrics(portfolio?.metrics || '');
+                setFeatures(portfolio?.features || []);
+                setTroubleshoots(portfolio?.troubleshoots || []);
+                setArchitectureImg(normalizeImageItem(portfolio?.images?.architecture));
+                setErdImg(normalizeImageItem(portfolio?.images?.erd));
+                setUiImgs((portfolio?.images?.ui || []).map(normalizeImageItem));
+
+                // 요약 정보 세팅 (저장된 정보 우선, 없으면 프로젝트 기본 정보 사용)
+                setProjectPeriod(portfolio?.projectPeriod ?? (selectedProject?.startDate || selectedProject?.endDate
+                    ? `${selectedProject?.startDate || ''} - ${selectedProject?.endDate || ''}`
+                    : ''));
+                setTeamSize(portfolio?.teamSize ?? selectedProject?.teamSize ?? selectedProject?.developerCount ?? '');
+                setPrimaryRole(portfolio?.primaryRole ?? selectedProject?.myRole ?? '');
+
+                setSuggestions([]);
+            } catch (error) {
+                if (!active) return;
+                setLoadedId('');
+                const message = error.response?.data?.message || '선택한 프로젝트의 포트폴리오 정보를 불러오지 못했습니다.';
+                alert(message);
+            } finally {
+                if (active) setIsLoading(false);
+            }
+        };
+
+        fetchPortfolio();
+        return () => { active = false; };
+    }, [projects, selectedProjectId, begin]);
+
+    const switchProject = async id => {
+        setIsSaving(true);
+        try {
+            if (loadedId) await flush();
+            setLoadedId('');
+            setPortfolioId(null);
+            setSelectedProjectId(id);
+        } catch (error) {
+            alert(error.response?.data?.message || '임시저장 후 다시 전환해 주세요.');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
     const checkCompletion = () => {
         const missing = [];
         if (!overview.trim()) missing.push('overview');
@@ -246,7 +250,7 @@ const PortfolioBuilder = () => {
 
     const missingKeys = checkCompletion();
     const isReadyForPreview = missingKeys.length === 0;
-    const isDisabled = isLoading || isSaving || isUploading || isGenerating || isDownloading;
+    const isDisabled = !loadedId || loadedId !== selectedProjectId || isLoading || isSaving || isUploading || isGenerating || isDownloading;
 
     const toggleTech = (tech) => setTechStack((prev) => ({ ...prev, [tech]: !prev[tech] }));
 
@@ -325,14 +329,20 @@ const PortfolioBuilder = () => {
         }
         setIsSaving(true);
         try {
-            const payload = buildPortfolioPayload(status);
+            const draftVersion = await flush();
+            if (status === 'DRAFT') {
+                alert('임시저장되었습니다. 공유 중인 내용은 유지됩니다.');
+                return portfolioId;
+            }
+            const payload = { ...buildPortfolioPayload(status), draftVersion };
             const response = portfolioId
                 ? await updatePortfolio(portfolioId, payload)
                 : await createPortfolio(payload);
             const data = getResponseData(response);
             const savedPortfolioId = data?.portfolioId || data?.id || portfolioId;
             setPortfolioId(savedPortfolioId);
-            alert(status === 'COMPLETED' ? '포트폴리오가 저장되었습니다.' : '임시저장되었습니다.');
+            published(data.draftVersion);
+            alert('포트폴리오가 저장되었습니다.');
             return savedPortfolioId;
         } catch (error) {
             alert(error.response?.data?.message || '포트폴리오 저장에 실패했습니다.');
@@ -380,7 +390,7 @@ const PortfolioBuilder = () => {
     };
 
     const handleShare = async () => {
-        const savedPortfolioId = portfolioId || await persistPortfolio('COMPLETED');
+        const savedPortfolioId = await persistPortfolio('COMPLETED');
         if (!savedPortfolioId) return;
         setIsSaving(true);
         try {
@@ -409,44 +419,17 @@ const PortfolioBuilder = () => {
         }
     };
 
-    const handleGeneratePDF = async () => {
-        const savedPortfolioId = portfolioId || await persistPortfolio('COMPLETED');
-        if (!savedPortfolioId) return;
+    const handlePreviewRequest = async () => {
+        if (!isReadyForPreview && !window.confirm('아직 비어 있는 항목이 있습니다. 현재 내용으로 PDF를 만들까요?')) return;
         setIsDownloading(true);
         try {
-            const fileName = `${projectName || 'portfolio'}-portfolio.pdf`;
-            const response = await downloadPortfolioPdf(savedPortfolioId, fileName);
-            const blob = new Blob([response.data], { type: 'application/pdf' });
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = fileName;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.URL.revokeObjectURL(url);
-        } catch (error) {
-            alert(error.response?.data?.message || 'PDF 다운로드에 실패했습니다.');
+            const { data } = await createPortfolioPreview(buildPortfolioPayload());
+            const name = projectName.replace(/[<>:"/\\|?*]/g, '_') || 'portfolio';
+            setPreview({ url: URL.createObjectURL(data), filename: name + '-portfolio.pdf' });
+        } catch {
+            alert('PDF를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.');
         } finally {
             setIsDownloading(false);
-        }
-    };
-
-    const handlePreviewRequest = async () => {
-        if (!isReadyForPreview) {
-            const shouldContinue = window.confirm('필수 항목이 누락되어 있습니다. 그래도 미리보기를 진행하시겠습니까?');
-            if (!shouldContinue) return;
-        }
-        try {
-            await createPortfolioPreview({
-                ...buildPortfolioPayload(isReadyForPreview ? 'COMPLETED' : 'DRAFT'),
-                portfolioId,
-                projectName
-            });
-        } catch {
-            // 미리보기 정규화 실패 시에도 모달은 연다
-        } finally {
-            setIsPreviewOpen(true);
         }
     };
 
@@ -497,7 +480,7 @@ const PortfolioBuilder = () => {
                             <div className="form-group">
                                 <label className="section-label">1. 프로젝트 선택</label>
                                 <div className="select-wrapper">
-                                    <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="project-select" disabled={isLoading || projects.length === 0}>
+                                    <select value={selectedProjectId} onChange={(e) => switchProject(e.target.value)} className="project-select" disabled={isLoading || isSaving || isGenerating || isUploading || isDownloading || projects.length === 0}>
                                         {projects.length === 0 ? (
                                             <option value="">등록된 프로젝트가 없습니다.</option>
                                         ) : (
@@ -512,11 +495,19 @@ const PortfolioBuilder = () => {
                             </div>
 
                             <RepositoryLinks project={linkedProject} />
+                            <fieldset className="portfolio-editor-fields" disabled={isDisabled} hidden={!loadedId}>
+                            <div className="form-group">
+                                <label htmlFor="portfolio-title" className="section-label">포트폴리오 제목</label>
+                                <input className="form-input-text" id="portfolio-title" maxLength={120}
+                                    value={portfolioTitle} onChange={event => setPortfolioTitle(event.target.value)}
+                                    placeholder={linkedProject?.projectName || '포트폴리오 제목을 입력하세요'} />
+                                <small className="draft-hint">비워 두면 프로젝트명을 사용합니다. {portfolioTitle.length}/120</small>
+                            </div>
                             <div className="form-divider" />
 
                             {/* 신규: 요약 정보 입력 섹션 */}
                             <div className="form-group meta-summary-section">
-                                <label className="section-label">포트폴리오 요약 정보 (표지용)</label>
+                                <label className="section-label">포트폴리오 요약 정보</label>
                                 <div className="meta-input-grid">
                                     <div className="meta-input-item">
                                         <span className="tiny-label">프로젝트 기간</span>
@@ -549,7 +540,7 @@ const PortfolioBuilder = () => {
                                         />
                                     </div>
                                 </div>
-                                <p className="meta-help-text">이 정보는 PDF 보고서의 첫 페이지 요약 카드에 표시됩니다.</p>
+                                <p className="meta-help-text">PDF 첫 페이지에 표시됩니다.</p>
                             </div>
 
                             <div className="form-divider" />
@@ -694,6 +685,7 @@ const PortfolioBuilder = () => {
                                     {isGenerating ? <span className="loader-text">AI 피드백 및 보완 중...</span> : <span>2. AI 피드백 및 내용 진단</span>}
                                 </button>
                             </div>
+                            </fieldset>
                         </section>
                     </main>
 
@@ -755,7 +747,10 @@ const PortfolioBuilder = () => {
                                 {suggestions.length === 0 && <p style={{ color: '#64748b', fontSize: '0.9rem' }}>조회된 개선 제안이 없습니다.</p>}
                             </div>
 
+                            {portfolioId && loadedId && <PortfolioViews key={portfolioId} id={portfolioId} />}
                             <div className="sidebar-actions-sticky">
+                                <p role="status" className="draft-notice">{loadedId && notice}</p>
+                                <small className="draft-hint">완료 저장 또는 공유 시 공유본에 반영됩니다.</small>
                                 <div className="sidebar-action-grid">
                                     <button className="btn-sidebar btn-temp-save" type="button" onClick={() => persistPortfolio('DRAFT')} disabled={isDisabled || !selectedProjectId}>
                                         {isSaving ? '저장 중...' : '임시저장'}
@@ -768,236 +763,29 @@ const PortfolioBuilder = () => {
                                     </button>
                                 </div>
                                 <button className={`btn-accent btn-preview-large ${!isReadyForPreview ? 'btn-warn' : ''}`} type="button" onClick={handlePreviewRequest} disabled={isDisabled || !selectedProjectId}>
-                                    미리보기 (PDF 다운로드)
+                                    {isDownloading ? 'PDF 생성 중…' : 'PDF 미리보기 및 다운로드'}
                                 </button>
                             </div>
                         </div>
                     </aside>
 
-                    {isPreviewOpen && (
+                    {preview && createPortal(
                         <div className="preview-modal-overlay fadeIn">
-                            <div className="preview-modal scaleUp">
+                            <div className="preview-modal scaleUp" role="dialog" aria-modal="true" aria-label="PDF 미리보기">
                                 <header className="preview-modal-header">
-                                    <h3>포트폴리오 미리보기 (PDF 추출 단계)</h3>
-                                    <button className="btn-close" type="button" onClick={() => setIsPreviewOpen(false)}>
-                                        &times;
-                                    </button>
+                                    <h3>PDF 미리보기</h3>
+                                    <button className="btn-close" aria-label="닫기" onClick={() => setPreview(null)}>&times;</button>
                                 </header>
-                                <div className="preview-modal-content">
-                                    <div className="pdf-preview-canvas" id="pdf-content">
-                                        <div className="pdf-inner">
-                                            <div className="pdf-page-header">
-                                                <span>DevLog Portfolio</span>
-                                                <strong>{projectName || 'Project Name'}</strong>
-                                            </div>
-
-                                            <div className="pdf-grid-layout">
-                                                <section className="pdf-cover-section">
-                                                    <p className="pdf-kicker">DevLog Portfolio</p>
-                                                    <h1>{projectName || 'Project Name'}</h1>
-                                    <RepositoryLinks project={linkedProject} />
-                                                    <p className="pdf-subtitle">Project Portfolio Report · {generatedDate}</p>
-
-                                                    <div className="pdf-summary-grid">
-                                                        {summaryItems.map((item) => (
-                                                            <div className="pdf-summary-card" key={item.label}>
-                                                                <span>{item.label}</span>
-                                                                <strong>{item.value}</strong>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-
-                                                    <div className="pdf-cover-overview">
-                                                        <span>Executive Snapshot</span>
-                                                        <p>{overview || '프로젝트 개요가 입력되면 첫 페이지 요약에 함께 표시됩니다.'}</p>
-                                                    </div>
-                                                </section>
-
-                                                <section className="pdf-section">
-                                                    <div className="pdf-section-heading">
-                                                        <span className="pdf-section-number">01</span>
-                                                        <div>
-                                                            <h2>Executive Summary</h2>
-                                                            <p>프로젝트 목적, 핵심 가치, 결과를 요약합니다.</p>
-                                                        </div>
-                                                    </div>
-                                                    <div className="pdf-box">
-                                                        <p className="pdf-text">{overview}</p>
-                                                    </div>
-                                                </section>
-
-                                                <section className="pdf-section">
-                                                    <div className="pdf-section-heading">
-                                                        <span className="pdf-section-number">02</span>
-                                                        <div>
-                                                            <h2>Responsibilities</h2>
-                                                            <p>프로젝트 내 담당 범위와 기여도를 정리합니다.</p>
-                                                        </div>
-                                                    </div>
-                                                    <div className="pdf-box">
-                                                        <pre className="pdf-code">{roles}</pre>
-                                                    </div>
-                                                </section>
-
-                                                <section className="pdf-section">
-                                                    <div className="pdf-section-heading">
-                                                        <span className="pdf-section-number">03</span>
-                                                        <div>
-                                                            <h2>Technology Stack</h2>
-                                                            <p>프로젝트 구현에 사용한 주요 기술입니다.</p>
-                                                        </div>
-                                                    </div>
-                                                    <ul className="pdf-tech-list">
-                                                        {selectedTechs.map((tech) => (
-                                                            <li key={tech} className="pdf-tech-item">
-                                                                {tech}
-                                                            </li>
-                                                        ))}
-                                                    </ul>
-                                                </section>
-
-                                                {features.length > 0 && (
-                                                    <section className="pdf-section">
-                                                        <div className="pdf-section-heading">
-                                                            <span className="pdf-section-number">04</span>
-                                                            <div>
-                                                                <h2>Key Features</h2>
-                                                                <p>사용자 문제를 해결한 핵심 기능입니다.</p>
-                                                            </div>
-                                                        </div>
-                                                        <div className="pdf-feature-list">
-                                                            {features.map((feature, idx) => (
-                                                                <div key={idx} className="pdf-item-card">
-                                                                    <h4 className="pdf-item-title">{feature.title}</h4>
-                                                                    <p className="pdf-text">{feature.description}</p>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </section>
-                                                )}
-
-                                                {architectureImg.src && (
-                                                    <section className="pdf-section">
-                                                        <div className="pdf-section-heading">
-                                                            <span className="pdf-section-number">05</span>
-                                                            <div>
-                                                                <h2>System Architecture</h2>
-                                                                <p>서비스 구성과 데이터 흐름을 설명합니다.</p>
-                                                            </div>
-                                                        </div>
-                                                        <div className="pdf-image-block full">
-                                                            <h4>시스템 아키텍처</h4>
-                                                            <div className="pdf-img-wrapper">
-                                                                <img loading="lazy" decoding="async" src={displayImage(architectureImg.src)} alt="Architecture" />
-                                                            </div>
-                                                            {architectureImg.description && <p className="pdf-image-description">{architectureImg.description}</p>}
-                                                        </div>
-                                                    </section>
-                                                )}
-
-                                                {erdImg.src && (
-                                                    <section className="pdf-section">
-                                                        <div className="pdf-section-heading">
-                                                            <span className="pdf-section-number">06</span>
-                                                            <div>
-                                                                <h2>Database ERD</h2>
-                                                                <p>주요 엔티티와 관계 구조입니다.</p>
-                                                            </div>
-                                                        </div>
-                                                        <div className="pdf-image-block full">
-                                                            <h4>데이터베이스 ERD</h4>
-                                                            <div className="pdf-img-wrapper">
-                                                                <img loading="lazy" decoding="async" src={displayImage(erdImg.src)} alt="Database ERD" />
-                                                            </div>
-                                                            {erdImg.description && <p className="pdf-image-description">{erdImg.description}</p>}
-                                                        </div>
-                                                    </section>
-                                                )}
-
-                                                {uiImgs.length > 0 && (
-                                                    <section className="pdf-section">
-                                                        <div className="pdf-section-heading">
-                                                            <span className="pdf-section-number">07</span>
-                                                            <div>
-                                                                <h2>User Interface</h2>
-                                                                <p>주요 화면과 사용자 흐름입니다.</p>
-                                                            </div>
-                                                        </div>
-                                                        <div className="pdf-images-vertical-list">
-                                                            {uiImgs.map((imageItem, idx) => (
-                                                                <div key={idx} className="pdf-image-block full-width">
-                                                                    <h4>주요 UI 화면 {uiImgs.length > 1 ? `(${idx + 1})` : ''}</h4>
-                                                                    <div className="pdf-img-wrapper">
-                                                                        <img loading="lazy" decoding="async" src={displayImage(imageItem.src)} alt={`UI screen ${idx + 1}`} />
-                                                                    </div>
-                                                                    {imageItem.description && <p className="pdf-image-description">{imageItem.description}</p>}
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </section>
-                                                )}
-
-                                                {troubleshoots.length > 0 && (
-                                                    <section className="pdf-section">
-                                                        <div className="pdf-section-heading">
-                                                            <span className="pdf-section-number">08</span>
-                                                            <div>
-                                                                <h2>Troubleshooting</h2>
-                                                                <p>문제 원인, 해결 과정, 결과를 기록합니다.</p>
-                                                            </div>
-                                                        </div>
-                                                        <div className="pdf-troubleshoot-list">
-                                                            {troubleshoots.map((item, idx) => (
-                                                                <div key={idx} className="pdf-item-card ts-card">
-                                                                    <div className="ts-issue">
-                                                                        <span className="ts-label-issue">문제</span>
-                                                                        <p className="pdf-text">{item.issue}</p>
-                                                                    </div>
-                                                                    <div className="ts-resolution">
-                                                                        <span className="ts-label-resolution">해결/결과</span>
-                                                                        <p className="pdf-text">{item.resolution}</p>
-                                                                    </div>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </section>
-                                                )}
-
-                                                {metrics && (
-                                                    <section className="pdf-section">
-                                                        <div className="pdf-section-heading">
-                                                            <span className="pdf-section-number">09</span>
-                                                            <div>
-                                                                <h2>Outcomes &amp; Metrics</h2>
-                                                                <p>성과, 개선 지표, 배운 점을 정리합니다.</p>
-                                                            </div>
-                                                        </div>
-                                                        <div className="pdf-box">
-                                                            <p className="pdf-text">{metrics}</p>
-                                                        </div>
-                                                    </section>
-                                                )}
-                                            </div>
-                                            <div className="pdf-page-footer">
-                                                <span>Generated By DevLog Portfolio Builder</span>
-                                                <strong>Page 1 / {pdfTotalPages}</strong>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+                                <iframe title="포트폴리오 PDF" src={preview.url} className="portfolio-pdf-frame" />
                                 <footer className="preview-modal-footer">
-                                    <p className="footer-memo">PDF 추출 버튼을 통해 결과물을 다운로드하세요.</p>
-                                    <div className="modal-footer-actions">
-                                        <button className="btn-pdf-download" onClick={handleGeneratePDF} disabled={isDownloading}>
-                                            {isDownloading ? '생성 중...' : 'PDF 추출 (Download)'}
-                                        </button>
-                                    </div>
+                                    <p className="footer-memo">현재 편집본입니다. 공유본은 그대로 유지됩니다.</p>
+                                    <a className="btn-pdf-download" download={preview.filename} href={preview.url}>PDF 다운로드</a>
                                 </footer>
                             </div>
-                        </div>
+                        </div>, document.body
                     )}
 
-                    {shareModal.isOpen && (
+                    {shareModal.isOpen && createPortal(
                         <div className="preview-modal-overlay fadeIn" onClick={() => setShareModal(prev => ({ ...prev, isOpen: false }))}>
                             <div className="share-modal-card scaleUp" onClick={e => e.stopPropagation()}>
                                 <div className="share-modal-header">
@@ -1019,7 +807,7 @@ const PortfolioBuilder = () => {
                                     </div>
                                 </div>
                             </div>
-                        </div>
+                        </div>, document.body
                     )}
                 </div>
             </div>

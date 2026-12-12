@@ -12,6 +12,9 @@ export const getProjectPortfolio = (projectId) => {
     return axiosInstance.get(`/api/projects/${projectId}/portfolio`);
 };
 
+export const savePortfolioDraft = (projectId, payload) =>
+    axiosInstance.put(`/api/projects/${projectId}/portfolio/draft`, payload);
+
 export const createPortfolio = (portfolioData) => {
     return axiosInstance.post("/api/portfolios", portfolioData);
 };
@@ -31,7 +34,7 @@ export const getPortfolioAiFeedback = (portfolioData) => {
 };
 
 export const createPortfolioPreview = (portfolioData) => {
-    return axiosInstance.post("/api/portfolios/preview", portfolioData);
+    return axiosInstance.post("/api/portfolios/preview", portfolioData, { responseType: "blob", timeout: 60000 });
 };
 
 export const downloadPortfolioPdf = (portfolioId, fileName) => {
@@ -48,6 +51,8 @@ export const downloadPortfolioPdf = (portfolioId, fileName) => {
 export const createPortfolioShareLink = (portfolioId, isPublic = true) => {
     return axiosInstance.post(`/api/portfolios/${portfolioId}/share`, { isPublic });
 };
+
+export const getPortfolioViews = id => axiosInstance.get(`/api/portfolios/${id}/views`);
 
 export const getSharedPortfolio = (shareToken) => {
     return axiosInstance.get(`/api/portfolios/share/${shareToken}`, {

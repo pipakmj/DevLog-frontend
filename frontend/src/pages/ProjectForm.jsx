@@ -1,4 +1,4 @@
-import { canonicalRepository, repositories, validateRepositories } from "../utils/repositories";
+import { repositories, validateRepositories } from "../utils/repositories";
 import { DEFAULT_THUMBNAIL } from '../utils/images';
 import React, { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -98,16 +98,22 @@ function ProjectForm() {
         }
     };
 
+    const repoCount = repoInputs.filter(url => url.trim()).length;
     const handleAnalyze = async (index) => {
-        const gitUrl = canonicalRepository(repoInputs[index]);
-        if (!gitUrl) {
-            setRepoError("분석하려는 GitHub 저장소 주소를 확인해주세요.");
+        let urls;
+        try {
+            urls = validateRepositories(index === "all" ? repoInputs : [repoInputs[index]]);
+            if (!urls.length || urls.length > 5) throw new Error("한 번에 최대 5개까지 분석할 수 있습니다.");
+        } catch (error) {
+            setRepoError(error.message);
             return;
         }
+        if ((formData.description || formData.techStack) &&
+            !window.confirm("분석 결과로 현재 설명과 기술 스택을 교체할까요?")) return;
         setRepoError("");
         setAnalyzing(index);
         try {
-            const res = await gitHubAnalyze({ gitUrl });
+            const res = await gitHubAnalyze(index === "all" ? { gitUrls: urls } : { gitUrl: urls[0] });
             const remaining = res.headers['x-ratelimit-remaining'];
             const aiData = res.data.data;
             if (aiData) {
@@ -119,15 +125,7 @@ function ProjectForm() {
                 alert(`AI 분석 데이터가 입력되었습니다! 내용을 검토하고 수정해 주세요. (남은 횟수 ${remaining})`);
             }
         } catch (error) {
-            const status = error.response?.status;
-            const message = error.response?.data?.message || "오류가 발생했습니다.";
-
-            if (status === 429) {
-                alert("일일 한도 초과: " + message);
-            } else {
-                console.error("분석 실패:", error);
-                alert("AI 분석 중 오류가 발생했습니다. 직접 입력해 주세요.");
-            }
+            alert(error.response?.data?.message || "공개 저장소를 분석하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
         } finally {
             setAnalyzing(null);
         }
@@ -143,7 +141,12 @@ function ProjectForm() {
             <form onSubmit={handleSubmit} className="project-form">
                 <fieldset className="repository-fields" disabled={isSaving || analyzing !== null}>
                     <legend>GitHub 저장소</legend>
-                    <p className="help">첫 번째 주소가 대표 저장소입니다. 연결한 주소는 프로젝트와 공개 포트폴리오에 표시됩니다. AI 분석은 선택한 저장소 한 개만 사용합니다.</p>
+                    <p className="help">첫 번째 주소가 대표 저장소입니다. 연결한 주소는 프로젝트와 공개 포트폴리오에 표시됩니다.</p>
+                    <p className="help">AI 분석을 누르면 공개 저장소의 README 일부와 최근 커밋 메시지가 Gemini로 전달됩니다. 통합 분석은 최대 5개, 요청 1회로 계산됩니다.</p>
+                    {repoCount > 1 && <button type="button" className="repo-add" disabled={repoCount > 5}
+                        onClick={() => handleAnalyze("all")}>
+                        {analyzing === "all" ? "통합 분석 중…" : "저장소 " + repoCount + "개 통합 AI 분석"}
+                    </button>}
                     {repoInputs.map((value, index) => (
                         <div className="repo-row input-group" key={index}>
                             <input aria-label={`GitHub 저장소 ${index + 1}`} inputMode="url" autoCapitalize="none"
@@ -171,7 +174,7 @@ function ProjectForm() {
                 </div>
                 <div className="input-group">
                     <label>상세 설명</label>
-                    <textarea name="description" value={formData.description} onChange={handleChange} placeholder="프로젝트에 대해 설명해주세요" required rows="5" />
+                    <textarea name="description" disabled={analyzing !== null} value={formData.description} onChange={handleChange} placeholder="프로젝트에 대해 설명해주세요" required rows="5" />
                 </div>
                 <div className="input-group">
                     <label>담당 역할</label>
@@ -189,7 +192,7 @@ function ProjectForm() {
                 </div>
                 <div className="input-group">
                     <label>기술 스택</label>
-                    <input name="techStack" value={formData.techStack} onChange={handleChange} placeholder="React, Spring, MySQL 등 (쉼표 구분)" />
+                    <input name="techStack" disabled={analyzing !== null} value={formData.techStack} onChange={handleChange} placeholder="React, Spring, MySQL 등 (쉼표 구분)" />
                 </div>
                 <div className="input-group">
                     <ImageUploader

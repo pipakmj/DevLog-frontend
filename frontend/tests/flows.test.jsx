@@ -48,6 +48,87 @@ beforeEach(() => {
   });
   api.defaults.adapter = adapter;
 });
+
+const savedPortfolio = {
+  id: 17, projectName: "Atlas", overview: "Original", roles: "Owner", techStack: ["Java"],
+  features: [{ title: "Login", description: "" }], metrics: "Complete",
+  troubleshoots: [{ issue: "Issue", resolution: "Fixed" }], images: { ui: [] },
+};
+
+function loadBuilder(draft) {
+  adapter
+    .mockImplementationOnce(reply({ content: [{ projectId: 8, projectName: "Atlas" }] }))
+    .mockImplementationOnce(reply({ exists: true, portfolio: savedPortfolio, draft }));
+  show(<PortfolioBuilder />);
+}
+
+it("autosaves the latest title privately and publishes only on explicit save", async () => {
+  loadBuilder({ version: "v1", content: { ...savedPortfolio, portfolioTitle: "My draft" } });
+  adapter.mockImplementationOnce(reply("v2")).mockImplementationOnce(reply({ portfolioId: 17, draftVersion: "v3" }));
+  const input = await screen.findByDisplayValue("My draft");
+  change(input, "Intermediate");
+  change(input, "Release");
+  await screen.findByText("비공개 임시저장 완료", {}, { timeout: 3000 });
+  expect(JSON.parse(request(2, "put", "/api/projects/8/portfolio/draft").data))
+    .toMatchObject({ portfolioTitle: "Release", status: "DRAFT", draftVersion: "v1" });
+  expect(adapter).toHaveBeenCalledTimes(3);
+  click("저장하기");
+  await waitFor(() => expect(adapter).toHaveBeenCalledTimes(4));
+  expect(JSON.parse(request(3, "patch", "/api/portfolios/17").data))
+    .toMatchObject({ portfolioTitle: "Release", status: "COMPLETED", draftVersion: "v2" });
+});
+
+it("blocks publication on draft conflict without discarding the edit", async () => {
+  loadBuilder();
+  adapter.mockImplementationOnce(reject(409, "다른 창의 수정 내용이 있습니다."));
+  await screen.findByDisplayValue("Original");
+  change(screen.getByLabelText("포트폴리오 제목"), "Unsaved");
+  click("공유하기");
+  await screen.findByText("다른 창의 수정 내용이 있습니다.");
+  expect(screen.getByDisplayValue("Unsaved")).toBeTruthy();
+  expect(adapter).toHaveBeenCalledTimes(3);
+});
+
+it("displays private daily counts with dates on request", async () => {
+  loadBuilder();
+  adapter.mockImplementationOnce(reply({ total: 12, today: 3, days: [{ date: "2026-12-13", views: 3 }] }));
+  await screen.findByDisplayValue("Original");
+  click("공유 조회 통계 보기");
+  await screen.findByText("2026-12-13");
+  expect(screen.getByText("12")).toBeTruthy();
+  request(2, "get", "/api/portfolios/17/views");
+});
+
+it("previews current edits without publishing or creating a share link", async () => {
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = () => "blob:preview";
+    static revokeObjectURL = revokeObjectURL;
+  });
+  loadBuilder();
+  adapter.mockImplementationOnce(reply({}));
+  await screen.findByDisplayValue("Original");
+  change(screen.getByLabelText("포트폴리오 제목"), "Preview");
+  click("PDF 미리보기 및 다운로드");
+  const link = await screen.findByText("PDF 다운로드");
+  expect(link.getAttribute("download")).toBe("Preview-portfolio.pdf");
+  expect(JSON.parse(request(2, "post", "/api/portfolios/preview").data).portfolioTitle).toBe("Preview");
+  click("닫기");
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:preview");
+  expect(adapter).toHaveBeenCalledTimes(3);
+});
+
+it("sends multiple public repositories as one analysis", async () => {
+  adapter.mockImplementationOnce(reply({ description: "App", features: ["Search"], techStack: ["Java", "React"] }));
+  show(<ProjectForm />);
+  change(screen.getByLabelText("GitHub 저장소 1"), webRepo);
+  click("+ 저장소 추가");
+  change(screen.getByLabelText("GitHub 저장소 2"), apiRepo + ".git");
+  click("저장소 2개 통합 AI 분석");
+  await screen.findByDisplayValue("Java, React");
+  expect(JSON.parse(request(0, "post", "/api/github/analyze").data)).toEqual({ gitUrls: [webRepo, apiRepo] });
+  expect(adapter).toHaveBeenCalledTimes(1);
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
