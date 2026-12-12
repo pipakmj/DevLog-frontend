@@ -1,3 +1,5 @@
+import RepositoryLinks from "../components/RepositoryLinks";
+import { repositories } from "../utils/repositories";
 import { updateMeta } from '../utils/seo';
 import { useContext, useEffect, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
@@ -17,10 +19,9 @@ function ProjectContent({ projectId }) {
     useEffect(() => {
         if (project) updateMeta(window.location.pathname, project);
     }, [project]);
-    const [commits, setCommits] = useState([]);
-    const [page, setPage] = useState(1);
-    const [hasMore, setHasMore] = useState(false);
-    const [isCommitsLoading, setIsCommitsLoading] = useState(false);
+    const [selection, setSelection] = useState("");
+    const urls = repositories(project);
+    const activeRepo = selection || urls[0];
     const [isLoading, setIsLoading] = useState(true);
     const { isLoggedIn, user } = useContext(AuthContext);
 
@@ -35,22 +36,9 @@ function ProjectContent({ projectId }) {
                 const currentData = res.data.data;
                 setProject(currentData);
                 setIsLoading(false);
-
-                if (currentData && currentData.githubUrl) {
-                    const parsed = parseGithubUrl(currentData.githubUrl);
-                    if (parsed) {
-                        setIsCommitsLoading(true);
-                        const commitData = await getRepoCommits(parsed.owner, parsed.repo, 1);
-                        if (!active) return;
-                        setCommits(commitData);
-                        setHasMore(commitData.length === 10);
-                    }
-                }
             } catch (error) {
                 if (active) setIsLoading(false);
                 console.error("데이터로딩 실패:", error);
-            } finally {
-                if (active) setIsCommitsLoading(false);
             }
         };
         fetchDetailData();
@@ -75,25 +63,6 @@ function ProjectContent({ projectId }) {
         }
     };
 
-    const loadMoreCommits = async () => {
-        if (!project?.githubUrl || isCommitsLoading) return;
-
-        setIsCommitsLoading(true);
-        const parsed = parseGithubUrl(project.githubUrl);
-        if (parsed) {
-            const nextPage = page + 1;
-            const newCommits = await getRepoCommits(parsed.owner, parsed.repo, nextPage);
-
-            if (newCommits.length < 10) {
-                setHasMore(false);
-            }
-
-            setCommits(prev => [...prev, ...newCommits]);
-            setPage(nextPage);
-        }
-        setIsCommitsLoading(false);
-    };
-
     if (isLoading) return <LoadingSpinner message="프로젝트 상세 정보를 불러오는 중..." />;
     if (!project) return <div>프로젝트를 찾을 수 없습니다.</div>;
 
@@ -104,7 +73,7 @@ function ProjectContent({ projectId }) {
                 <span className="status-badge">Live</span>
                 <h1>{project.title}</h1>
                 <div className="detail-links">
-                    <a href={project.githubUrl} target="_blank" rel="noreferrer" className="link-btn github">GitHub Repo</a>
+                    <RepositoryLinks project={project} />
                     {project.demoUrl && <a href={project.demoUrl} target="_blank" rel="noreferrer" className="link-btn demo">Visit Live Site</a>}
                 </div>
             </header>
@@ -133,37 +102,15 @@ function ProjectContent({ projectId }) {
                     <p>프로젝트의 발자취를 따라가보세요.</p>
                 </div>
 
-                <div className="horizontal-timeline-container">
-                    {isCommitsLoading && commits.length === 0 && <p role="status">커밋 기록을 불러오는 중입니다...</p>}
-                    <div className="timeline-items">
-                        <div className="timeline-line"></div>
-                        {commits.map((commit, index) => (
-                            <div key={index} className="timeline-item">
-                                <div className="timeline-node">
-                                    <div className="node-dot"></div>
-                                    <span className="node-date">
-                                        {new Date(commit.commit.author.date).toLocaleDateString()}
-                                    </span>
-                                </div>
-                                <div className="timeline-card">
-                                    <div className="commit-hash">#{commit.sha.substring(0, 7)}</div>
-                                    <p className="commit-msg">{commit.commit.message}</p>
-                                    <span className="commit-author">@{commit.commit.author.name}</span>
-                                </div>
-                            </div>
-                        ))}
-                        {hasMore && (
-                            <div className="timeline-item load-more-item" onClick={loadMoreCommits}>
-                                <div className="timeline-node">
-                                    <div className="node-dot plus">+</div>
-                                </div>
-                                <div className="timeline-card load-more-card">
-                                    <p>{isCommitsLoading ? "..." : "과거 커밋 더 보기"}</p>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
+                {urls.length > 1 && (
+                    <label className="timeline-repo">
+                        커밋을 볼 저장소
+                        <select value={activeRepo} onChange={e => setSelection(e.target.value)}>
+                            {urls.map(url => <option key={url} value={url}>{url.slice("https://github.com/".length)}</option>)}
+                        </select>
+                    </label>
+                )}
+                {activeRepo ? <CommitTimeline key={activeRepo} url={activeRepo} /> : <p>연결된 GitHub 저장소가 없습니다.</p>}
             </section>
             {isLoggedIn && user?.userId === project?.userId && (<div className="admin-actions">
                 <Link to={`/project/edit/${project.id}`} className="link-btn edit">Edit</Link>
@@ -172,6 +119,67 @@ function ProjectContent({ projectId }) {
 
         </div>
     )
+}
+
+function CommitTimeline({ url }) {
+    const [commits, setCommits] = useState([]);
+    const [page, setPage] = useState(1);
+    const [hasMore, setHasMore] = useState(false);
+    const [isCommitsLoading, setIsCommitsLoading] = useState(true);
+
+    useEffect(() => {
+        let active = true;
+        const parsed = parseGithubUrl(url);
+        if (!parsed) return;
+        getRepoCommits(parsed.owner, parsed.repo, page).then(data => {
+            if (!active) return;
+            setCommits(previous => [...previous, ...data]);
+            setHasMore(data.length === 10);
+            setIsCommitsLoading(false);
+        });
+        return () => { active = false; };
+    }, [url, page]);
+
+    const loadMoreCommits = () => {
+        if (isCommitsLoading) return;
+        setIsCommitsLoading(true);
+        setPage(previous => previous + 1);
+    };
+
+    if (!isCommitsLoading && !commits.length) return <p>표시할 공개 커밋이 없습니다.</p>;
+    return (
+        <div className="horizontal-timeline-container">
+            {isCommitsLoading && commits.length === 0 && <p role="status">커밋 기록을 불러오는 중입니다...</p>}
+            <div className="timeline-items">
+                <div className="timeline-line"></div>
+                {commits.map((commit) => (
+                    <div key={commit.sha} className="timeline-item">
+                        <div className="timeline-node">
+                            <div className="node-dot"></div>
+                            <span className="node-date">
+                                {new Date(commit.commit.author.date).toLocaleDateString()}
+                            </span>
+                        </div>
+                        <div className="timeline-card">
+                            <div className="commit-hash">#{commit.sha.substring(0, 7)}</div>
+                            <p className="commit-msg">{commit.commit.message}</p>
+                            <span className="commit-author">@{commit.commit.author.name}</span>
+                        </div>
+                    </div>
+                ))}
+                {hasMore && (
+                    <div className="timeline-item load-more-item" onClick={loadMoreCommits}>
+                        <div className="timeline-node">
+                            <div className="node-dot plus">+</div>
+                        </div>
+                        <div className="timeline-card load-more-card">
+                            <p>{isCommitsLoading ? "..." : "과거 커밋 더 보기"}</p>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
 }
 
 export default ProjectDetail

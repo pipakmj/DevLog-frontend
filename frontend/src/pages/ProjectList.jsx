@@ -1,3 +1,4 @@
+import RepositoryLinks from "../components/RepositoryLinks";
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom';
 import { getProjects, getAllProjects } from '../api/projectApi';
@@ -116,7 +117,7 @@ function ProjectList() {
                                     <h3>{project.title}</h3>
                                     <p>{project.description}</p>
                                     <p>{project.demoUrl}</p>
-                                    <p>{project.githubUrl}</p>
+                                    <RepositoryLinks project={project} />
                                     <div className="card-tags">
                                         {project.techStack?.split(",").map(tag => (
                                             <span key={tag} className="tag-badge">{tag}</span>

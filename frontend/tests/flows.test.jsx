@@ -7,6 +7,7 @@ import { clearSession } from "../src/api/session";
 import Signin from "../src/pages/Signin";
 import Signup from "../src/pages/Signup";
 import PostWrite from "../src/pages/PostWrite";
+import ProjectDetail from "../src/pages/ProjectDetail";
 import ProjectForm from "../src/pages/ProjectForm";
 import ProjectList from "../src/pages/ProjectList";
 import PortfolioBuilder from "../src/pages/PortfolioBuilder";
@@ -234,4 +235,78 @@ it("changes trend filters without reloading the user's bookmarks", async () => {
   change(option.parentElement, "month");
   await waitFor(() => expect(fetchGitHubTrending).toHaveBeenLastCalledWith("", "month"));
   expect(getBookmarks).toHaveBeenCalledTimes(1);
+});
+
+const webRepo = "https://github.com/team/web";
+const apiRepo = "https://github.com/team/server";
+
+it("allows switching the primary repository and rejects duplicate URLs before saving", async () => {
+  adapter.mockImplementationOnce(reply({}));
+  show(<ProjectForm />);
+  fill("제목을 입력하세요", "Team");
+  fill("프로젝트에 대해 설명해주세요", "Frontend and server");
+  change(screen.getByLabelText("GitHub 저장소 1"), webRepo);
+  click("+ 저장소 추가");
+  change(screen.getByLabelText("GitHub 저장소 2"), webRepo + ".git");
+  click("프로젝트 생성");
+  expect(screen.getByRole("alert").textContent).toContain("두 번");
+  expect(adapter).not.toHaveBeenCalled();
+  change(screen.getByLabelText("GitHub 저장소 2"), apiRepo + "/");
+  click("대표로");
+  click("프로젝트 생성");
+  await screen.findByText("All projects");
+  expect(JSON.parse(request(0, "post", "/api/project/create").data)).toMatchObject({
+    githubUrl: apiRepo,
+    githubUrls: [apiRepo, webRepo],
+  });
+});
+
+it("loads two saved links and removes only the selected entry", async () => {
+  adapter
+    .mockImplementationOnce(
+      reply({ title: "Docs", description: "Notes", githubUrls: [apiRepo, webRepo] }),
+    )
+    .mockImplementationOnce(reply({}));
+  show(<ProjectForm />, "/project/edit/7", "/project/edit/:projectId");
+  await screen.findByDisplayValue(webRepo);
+  click("저장소 1 삭제");
+  expect(screen.getByLabelText("GitHub 저장소 1").value).toBe(webRepo);
+  click("수정 완료");
+  await screen.findByText("All projects");
+  expect(JSON.parse(adapter.mock.calls[1][0].data)).toMatchObject({
+    githubUrl: webRepo,
+    githubUrls: [webRepo],
+  });
+});
+
+it("switches timelines without mixing commit data from another repository", async () => {
+  adapter.mockImplementationOnce(reply({ title: "Atlas", githubUrls: [apiRepo, webRepo] }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      const message = url.includes("/team/web/") ? "Web change" : "API change";
+      return {
+        ok: true,
+        json: async () => [
+          { sha: "12345678", commit: { message, author: { name: "author", date: "2026-12-01" } } },
+        ],
+      };
+    }),
+  );
+  show(<ProjectDetail />, "/project/7", "/project/:projectId");
+  await screen.findByText("API change");
+  change(screen.getByRole("combobox"), webRepo);
+  await screen.findByText("Web change");
+  expect(screen.queryByText("API change")).toBeNull();
+  expect(screen.getByRole("link", { name: "team/server" }).href).toBe(apiRepo);
+});
+
+it("shows the project's validated links on a shared portfolio", async () => {
+  adapter.mockImplementationOnce(
+    reply({ projectName: "Atlas", githubUrls: [webRepo, apiRepo, "https://example.test/"] }),
+  );
+  openShared();
+  await screen.findByRole("heading", { name: "Atlas" });
+  const links = screen.getByRole("group", { name: "GitHub 저장소" }).querySelectorAll("a");
+  expect([...links].map((link) => link.href)).toEqual([webRepo, apiRepo]);
 });

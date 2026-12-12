@@ -1,3 +1,4 @@
+import RepositoryLinks from "../components/RepositoryLinks";
 import { displayImage } from '../utils/images';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -53,12 +54,12 @@ const PortfolioShared = () => {
 
     return (
         <div className="portfolio-shared-page">
-            <div className="shared-header-bg"></div>
 
             <div className="shared-container">
                 <header className="shared-main-header">
                     <div className="project-badge">PORTFOLIO CASE STUDY</div>
                     <h1 className="shared-title">{displayProjectName}</h1>
+                    <RepositoryLinks project={portfolio} />
                     <div className="shared-meta-grid">
                         <div className="meta-card">
                             <span className="meta-label">PERIOD</span>

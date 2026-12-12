@@ -1,0 +1,36 @@
+.repository-links { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin-block: 12px; }
+.repository-links a {
+    display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: #a5b4fc;
+    background: rgb(99 102 241 / 10%); border: 1px solid rgb(129 140 248 / 35%);
+    font-size: 0.87rem; font-weight: 600; line-height: 1.45; border-radius: 10px;
+    padding: 8px 11px; overflow-wrap: anywhere; white-space: normal;
+}
+.repository-links svg { flex-shrink: 0; }
+.repository-links a:hover { background: rgb(99 102 241 / 20%); }
+.portfolio-builder-page .repository-links a { color: #4338ca; }
+.shared-main-header .repository-links { margin-bottom: 26px; }
+.shared-main-header .repository-links a { color: #eef2ff; background: #ffffff12; border-color: #ffffff40; }
+.shared-main-header .repository-links a:hover { background: #ffffff25; }
+.shared-main-header .repository-links, .detail-links .repository-links { justify-content: center; }
+.detail-links .repository-links { margin: 0; }
+.repository-fields { min-width: 0; border: 0; display: grid; gap: 12px; }
+.repository-fields legend { color: #cbd5e1; font-weight: 600; margin-bottom: 8px; }
+.repository-fields .help { font-size: 0.85rem; color: #a6b6cc; line-height: 1.6; }
+.repository-fields .repo-row { display: grid; gap: 7px; }
+.repository-fields .repo-row input { min-width: 0; width: 100%; }
+.repo-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.repo-actions span { font-size: 0.84rem; color: #a5b4fc; margin-right: auto; }
+.repo-actions button, .repository-fields .repo-add {
+    padding: 6px 10px; color: #dbeafe; background: #1e293b; border: 1px solid #475569;
+    font: inherit; font-size: 0.85rem; border-radius: 8px; min-height: 38px; cursor: pointer;
+}
+.repository-fields .repo-add { border-style: dashed; min-height: 44px; color: #bae6fd; }
+.repository-fields button:disabled { opacity: .55; cursor: default; }
+.repository-fields .error { color: #fda4af; overflow-wrap: anywhere; }
+.timeline-repo { color: #cbd5e1; display: grid; gap: 8px; margin-bottom: 20px; }
+.timeline-repo select { color: inherit; background: #172136; width: min(100%, 520px); min-height: 44px; padding: 10px; border: 1px solid #475569; border-radius: 8px; }
+@media (max-width: 540px) {
+    .repository-links a, .repository-fields .repo-actions button { min-height: 44px; }
+    .repo-actions { gap: 6px; }
+    .repository-fields .repo-actions button { font-size: 0.81rem; padding: 5px 8px; }
+}

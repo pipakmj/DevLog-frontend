@@ -1,3 +1,4 @@
+import { canonicalRepository, repositories, validateRepositories } from "../utils/repositories";
 import { DEFAULT_THUMBNAIL } from '../utils/images';
 import React, { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -14,7 +15,6 @@ function ProjectForm() {
     const [formData, setFormData] = useState({
         title: "",
         description: "",
-        githubUrl: "",
         demoUrl: "",
         techStack: "",
         thumbnail: "",
@@ -23,7 +23,14 @@ function ProjectForm() {
 
     const [isLoading, setIsLoading] = useState(isEditMode);
     const [isSaving, setIsSaving] = useState(false);
-    const [isAnalyzing, setIsAnalyzing] = useState(false);
+    const [repoInputs, setRepoInputs] = useState([""]);
+    const [repoError, setRepoError] = useState("");
+    const [analyzing, setAnalyzing] = useState(null);
+
+    const changeRepos = (next) => {
+        setRepoInputs(next.length ? next : [""]);
+        setRepoError("");
+    };
 
     useEffect(() => {
         if (isEditMode) {
@@ -33,10 +40,11 @@ function ProjectForm() {
                     const res = await getDetailProject(projectId);
                     const target = res.data.data;
                     if (target) {
+                        const links = repositories(target);
+                        setRepoInputs(links.length ? links : [target.githubUrl || ""]);
                         setFormData({
                             title: target.title || "",
                             description: target.description || "",
-                            githubUrl: target.githubUrl || "",
                             demoUrl: target.demoUrl || "",
                             techStack: target.techStack || "",
                             thumbnail: target.thumbnail || "",
@@ -60,10 +68,17 @@ function ProjectForm() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (isSaving) return;
+        if (isSaving || analyzing !== null) return;
+        let githubUrls;
+        try {
+            githubUrls = validateRepositories(repoInputs);
+        } catch (error) {
+            setRepoError(error.message);
+            return;
+        }
         setIsSaving(true);
         try {
-            const submitData = { ...formData };
+            const submitData = { ...formData, githubUrls, githubUrl: githubUrls[0] || "" };
             if (!submitData.thumbnail) {
                 submitData.thumbnail = DEFAULT_THUMBNAIL;
             }
@@ -77,20 +92,22 @@ function ProjectForm() {
             }
             navigate("/projectlist");
         } catch (error) {
-            console.error("작업 중 오류 발생:", error);
+            alert(error.response?.data?.message || "프로젝트를 저장할 수 없습니다. 다시 시도해주세요.");
         } finally {
             setIsSaving(false);
         }
     };
 
-    const handleAnalyze = async () => {
-        if (!formData.githubUrl) {
-            alert("GitHub URL을 먼저 입력해주세요.");
+    const handleAnalyze = async (index) => {
+        const gitUrl = canonicalRepository(repoInputs[index]);
+        if (!gitUrl) {
+            setRepoError("분석하려는 GitHub 저장소 주소를 확인해주세요.");
             return;
         }
-        setIsAnalyzing(true);
+        setRepoError("");
+        setAnalyzing(index);
         try {
-            const res = await gitHubAnalyze({ gitUrl: formData.githubUrl });
+            const res = await gitHubAnalyze({ gitUrl });
             const remaining = res.headers['x-ratelimit-remaining'];
             const aiData = res.data.data;
             if (aiData) {
@@ -112,7 +129,7 @@ function ProjectForm() {
                 alert("AI 분석 중 오류가 발생했습니다. 직접 입력해 주세요.");
             }
         } finally {
-            setIsAnalyzing(false);
+            setAnalyzing(null);
         }
     };
 
@@ -124,34 +141,30 @@ function ProjectForm() {
         <div className="form-container">
             <h2>{isEditMode ? "프로젝트 수정" : "새 프로젝트 등록"}</h2>
             <form onSubmit={handleSubmit} className="project-form">
-                <div className="input-group">
-                    <label>GitHub URL</label>
-                    <div className="input-with-button">
-                        <input
-                            name="githubUrl"
-                            value={formData.githubUrl}
-                            onChange={handleChange}
-                            placeholder="https://github.com/..."
-                        />
-                        <button
-                            type="button"
-                            onClick={handleAnalyze}
-                            disabled={isAnalyzing}
-                            className="analyze-btn"
-                        >
-                            {isAnalyzing ? (
-                                <>
-                                    <div className="mini-spinner"></div>
-                                    <span>분석 중...</span>
-                                </>
-                            ) : (
-                                <>
-                                    <span>🪄 AI 분석</span>
-                                </>
-                            )}
-                        </button>
-                    </div>
-                </div>
+                <fieldset className="repository-fields" disabled={isSaving || analyzing !== null}>
+                    <legend>GitHub 저장소</legend>
+                    <p className="help">첫 번째 주소가 대표 저장소입니다. 연결한 주소는 프로젝트와 공개 포트폴리오에 표시됩니다. AI 분석은 선택한 저장소 한 개만 사용합니다.</p>
+                    {repoInputs.map((value, index) => (
+                        <div className="repo-row input-group" key={index}>
+                            <input aria-label={`GitHub 저장소 ${index + 1}`} inputMode="url" autoCapitalize="none"
+                                spellCheck={false} placeholder="https://github.com/owner/repository"
+                                value={value} onChange={event => changeRepos(repoInputs.map((url, i) =>
+                                    i === index ? event.target.value : url))} />
+                            <div className="repo-actions">
+                                <span>{index === 0 ? "대표" : `저장소 ${index + 1}`}</span>
+                                {index > 0 && <button type="button" disabled={!value.trim()}
+                                    onClick={() => changeRepos([value, ...repoInputs.filter((_, i) => i !== index)])}>대표로</button>}
+                                <button type="button" disabled={!value.trim()} onClick={() => handleAnalyze(index)}>
+                                    {analyzing === index ? "분석 중…" : "AI 분석"}
+                                </button>
+                                <button type="button" aria-label={`저장소 ${index + 1} 삭제`}
+                                    onClick={() => changeRepos(repoInputs.filter((_, i) => i !== index))}>삭제</button>
+                            </div>
+                        </div>
+                    ))}
+                    <button type="button" className="repo-add" onClick={() => changeRepos([...repoInputs, ""])}>+ 저장소 추가</button>
+                    {repoError && <p className="error" role="alert">{repoError}</p>}
+                </fieldset>
                 <div className="input-group">
                     <label>프로젝트 제목</label>
                     <input name="title" value={formData.title} onChange={handleChange} placeholder="제목을 입력하세요" required />
@@ -186,7 +199,7 @@ function ProjectForm() {
                 </div>
 
                 <div className="form-buttons">
-                    <button type="submit" className="submit-btn" disabled={isSaving}>{isEditMode ? "수정 완료" : "프로젝트 생성"}</button>
+                    <button type="submit" className="submit-btn" disabled={isSaving || analyzing !== null}>{isEditMode ? "수정 완료" : "프로젝트 생성"}</button>
                     <button type="button" onClick={() => navigate(-1)} className="cancel-btn">취소</button>
                 </div>
             </form>

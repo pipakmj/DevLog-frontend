@@ -1,3 +1,4 @@
+import RepositoryLinks from "../components/RepositoryLinks";
 import { displayImage } from '../utils/images';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -68,6 +69,7 @@ const PortfolioBuilder = () => {
     const sidebarRef = React.useRef(null);
     const [projects, setProjects] = useState([]);
     const [selectedProjectId, setSelectedProjectId] = useState('');
+    const linkedProject = projects.find(project => String(project.projectId) === selectedProjectId);
     const [portfolioId, setPortfolioId] = useState(null);
     const [projectName, setProjectName] = useState('');
     const [overview, setOverview] = useState('');
@@ -509,6 +511,7 @@ const PortfolioBuilder = () => {
                                 </div>
                             </div>
 
+                            <RepositoryLinks project={linkedProject} />
                             <div className="form-divider" />
 
                             {/* 신규: 요약 정보 입력 섹션 */}
@@ -792,6 +795,7 @@ const PortfolioBuilder = () => {
                                                 <section className="pdf-cover-section">
                                                     <p className="pdf-kicker">DevLog Portfolio</p>
                                                     <h1>{projectName || 'Project Name'}</h1>
+                                    <RepositoryLinks project={linkedProject} />
                                                     <p className="pdf-subtitle">Project Portfolio Report · {generatedDate}</p>
 
                                                     <div className="pdf-summary-grid">
