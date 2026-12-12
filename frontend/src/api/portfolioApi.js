@@ -52,6 +52,12 @@ export const createPortfolioShareLink = (portfolioId, isPublic = true) => {
     return axiosInstance.post(`/api/portfolios/${portfolioId}/share`, { isPublic });
 };
 
+export const getPortfolioVersions = (id, signal) =>
+    axiosInstance.get(`/api/portfolios/${id}/versions`, { signal });
+
+export const restorePortfolioVersion = (id, versionId, draftVersion) =>
+    axiosInstance.post(`/api/portfolios/${id}/versions/${encodeURIComponent(versionId)}/restore`, { draftVersion });
+
 export const getPortfolioViews = id => axiosInstance.get(`/api/portfolios/${id}/views`);
 
 export const getSharedPortfolio = (shareToken) => {

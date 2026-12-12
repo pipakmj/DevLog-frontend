@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import PortfolioCompletion from "../components/PortfolioCompletion";
 import { portfolioCompletion } from "../utils/portfolioCompletion";
+import PortfolioHistory from "../components/PortfolioHistory";
 import PortfolioRecordDraft from "../components/PortfolioRecordDraft";
 import PortfolioTemplatePicker from "../components/PortfolioTemplatePicker";
 import { portfolioTemplate } from "../utils/portfolioTemplates";
@@ -16,6 +17,7 @@ import {
     getPortfolioAiFeedback,
     getPortfolioBuilderProjects,
     getProjectPortfolio,
+    restorePortfolioVersion,
     updatePortfolio
 } from '../api/portfolioApi';
 import { uploadImage } from '../utils/uploadImage';
@@ -169,6 +171,44 @@ const PortfolioBuilder = () => {
     const draftPayload = buildPortfolioPayload();
     const { begin, flush, published, notice } = usePortfolioDraft(loadedId, JSON.stringify(draftPayload));
 
+    const applyPortfolio = React.useCallback((portfolio, selectedProject, fallbackTemplate) => {
+        setAiScore(null);
+        setAiUsageNotice('');
+        setNewTechName('');
+
+        setPortfolioTitle(portfolio?.portfolioTitle ?? '');
+        setTemplateId(portfolioTemplate(portfolio?.templateId ?? fallbackTemplate).id);
+        setOverview(portfolio?.overview || '');
+        setRoles(portfolio?.roles || '');
+        setTechStack(normalizeTechStack(portfolio?.techStack || selectedProject?.techStack || []));
+        setMetrics(portfolio?.metrics || '');
+        setFeatures(portfolio?.features || []);
+        setTroubleshoots(portfolio?.troubleshoots || []);
+        setArchitectureImg(normalizeImageItem(portfolio?.images?.architecture));
+        setErdImg(normalizeImageItem(portfolio?.images?.erd));
+        setUiImgs((portfolio?.images?.ui || []).map(normalizeImageItem));
+
+        // 요약 정보 세팅 (저장된 정보 우선, 없으면 프로젝트 기본 정보 사용)
+        setProjectPeriod(portfolio?.projectPeriod ?? (selectedProject?.startDate || selectedProject?.endDate
+            ? `${selectedProject?.startDate || ''} - ${selectedProject?.endDate || ''}`
+            : ''));
+        setTeamSize(portfolio?.teamSize ?? selectedProject?.teamSize ?? selectedProject?.developerCount ?? '');
+        setPrimaryRole(portfolio?.primaryRole ?? selectedProject?.myRole ?? '');
+
+        setSuggestions([]);
+    }, []);
+
+    const restoreVersion = async id => {
+        // Finish any queued private save before the server snapshots this draft.
+        const expected = await flush();
+        const response = await restorePortfolioVersion(portfolioId, id, expected);
+        const draft = getResponseData(response);
+        if (!draft?.version || String(draft.content?.projectId) !== loadedId) {
+            throw new Error("Unexpected portfolio revision");
+        }
+        applyPortfolio(begin(loadedId, draft), linkedProject);
+    };
+
     useEffect(() => {
         if (!selectedProjectId) return;
 
@@ -185,31 +225,8 @@ const PortfolioBuilder = () => {
                 const draft = begin(selectedProjectId, data?.draft);
                 const portfolio = draft || saved;
                 setLoadedId(selectedProjectId);
-                setAiScore(null);
-                setAiUsageNotice('');
-                setNewTechName('');
-
                 setPortfolioId(exists ? saved?.id || null : null);
-                setPortfolioTitle(portfolio?.portfolioTitle ?? '');
-                setTemplateId(portfolioTemplate(draft?.templateId ?? saved?.templateId).id);
-                setOverview(portfolio?.overview || '');
-                setRoles(portfolio?.roles || '');
-                setTechStack(normalizeTechStack(portfolio?.techStack || selectedProject?.techStack || []));
-                setMetrics(portfolio?.metrics || '');
-                setFeatures(portfolio?.features || []);
-                setTroubleshoots(portfolio?.troubleshoots || []);
-                setArchitectureImg(normalizeImageItem(portfolio?.images?.architecture));
-                setErdImg(normalizeImageItem(portfolio?.images?.erd));
-                setUiImgs((portfolio?.images?.ui || []).map(normalizeImageItem));
-
-                // 요약 정보 세팅 (저장된 정보 우선, 없으면 프로젝트 기본 정보 사용)
-                setProjectPeriod(portfolio?.projectPeriod ?? (selectedProject?.startDate || selectedProject?.endDate
-                    ? `${selectedProject?.startDate || ''} - ${selectedProject?.endDate || ''}`
-                    : ''));
-                setTeamSize(portfolio?.teamSize ?? selectedProject?.teamSize ?? selectedProject?.developerCount ?? '');
-                setPrimaryRole(portfolio?.primaryRole ?? selectedProject?.myRole ?? '');
-
-                setSuggestions([]);
+                applyPortfolio(portfolio, selectedProject, saved?.templateId);
             } catch (error) {
                 if (!active) return;
                 setLoadedId('');
@@ -222,7 +239,7 @@ const PortfolioBuilder = () => {
 
         fetchPortfolio();
         return () => { active = false; };
-    }, [projects, selectedProjectId, begin]);
+    }, [projects, selectedProjectId, begin, applyPortfolio]);
 
     const switchProject = async id => {
         setIsSaving(true);
@@ -518,6 +535,10 @@ const PortfolioBuilder = () => {
                                     placeholder={linkedProject?.projectName || '포트폴리오 제목을 입력하세요'} />
                                 <small className="draft-hint">비워 두면 프로젝트명을 사용합니다. {portfolioTitle.length}/120</small>
                             </div>
+                            {portfolioId && loadedId && (
+                                <PortfolioHistory key={portfolioId} portfolioId={portfolioId} project={linkedProject}
+                                    current={draftPayload} onRestore={restoreVersion} />
+                            )}
                             <PortfolioRecordDraft key={loadedId} form={draftPayload} onApply={applyRecords} />
                             <PortfolioTemplatePicker
                                 onChange={setTemplateId}

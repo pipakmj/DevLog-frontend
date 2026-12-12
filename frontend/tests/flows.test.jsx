@@ -132,6 +132,77 @@ it("does not display completion for an account without projects", async () => {
   expect(screen.queryByRole("button", { name: /가이드/ })).toBeNull();
 });
 
+const historyItems = [
+  { id: "current", kind: "CURRENT", content: { ...savedPortfolio, projectId: 8 } },
+  { id: "previous", kind: "SAVED", archivedAt: "2026-12-12T15:00:00Z",
+    content: { ...savedPortfolio, projectId: 8, portfolioTitle: "First", templateId: "CAREER", overview: "Earlier text", status: "DRAFT" } },
+];
+const openHistory = async () => {
+  click("버전 기록");
+  const dialog = await screen.findByRole("dialog", { name: "버전 기록" });
+  await within(dialog).findByRole("button", { name: /이전 저장본/ });
+  return dialog;
+};
+
+it("previews version differences and cancels without publishing, drafting or tracking a view", async () => {
+  loadBuilder();
+  adapter.mockImplementationOnce(reply(historyItems));
+  await screen.findByDisplayValue("Original");
+  expect(adapter).toHaveBeenCalledTimes(2);
+  const dialog = await openHistory();
+  request(2, "get", "/api/portfolios/17/versions");
+  expect(button("비공개 초안으로 복원").disabled).toBe(true);
+  click(/이전 저장본/);
+  expect(within(dialog).getByText(/다른 항목 · 제목, 템플릿, 개요/)).toBeTruthy();
+  expect(within(dialog).getByRole("article").dataset.template).toBe("CAREER");
+  click("비공개 초안으로 복원");
+  click("취소");
+  click("버전 기록 닫기");
+  expect(screen.getByDisplayValue("Original")).toBeTruthy();
+  expect(adapter).toHaveBeenCalledTimes(3);
+});
+
+it("flushes pending edits before restoring and uses the new revision for future private saves", async () => {
+  loadBuilder();
+  adapter.mockImplementationOnce(reply(historyItems)).mockImplementationOnce(reply("v1"))
+    .mockImplementationOnce(reply({ version:"v2", content:historyItems[1].content }))
+    .mockImplementationOnce(reply("v3"));
+  change(await screen.findByDisplayValue("Original"), "Private work");
+  await openHistory();
+  click(/이전 저장본/);
+  click("비공개 초안으로 복원");
+  click("복원 확정");
+  await screen.findByDisplayValue("Earlier text");
+  expect(screen.getByRole("radio", { name:"취업용" }).checked).toBe(true);
+  expect(screen.getByLabelText("포트폴리오 제목").value).toBe("First");
+  expect(JSON.parse(request(3, "put", "/api/projects/8/portfolio/draft").data).overview).toBe("Private work");
+  expect(JSON.parse(request(4, "post", "/api/portfolios/17/versions/previous/restore").data)).toEqual({ draftVersion:"v1" });
+  change(screen.getByDisplayValue("Earlier text"), "Reviewed");
+  click("임시저장");
+  await waitFor(() => expect(adapter).toHaveBeenCalledTimes(6));
+  expect(JSON.parse(request(5, "put", "/api/projects/8/portfolio/draft").data))
+    .toMatchObject({ overview:"Reviewed", status:"DRAFT", draftVersion:"v2" });
+});
+
+it("retains editor input on a restore conflict and rejects versions of another project", async () => {
+  loadBuilder();
+  adapter.mockImplementationOnce(reply([{ id:"wrong", content:{projectId:9, overview:"Other project"} }]))
+    .mockImplementationOnce(reply(historyItems)).mockImplementationOnce(reject(409, "다른 창에서 저장했습니다."));
+  await screen.findByDisplayValue("Original");
+  click("버전 기록");
+  await screen.findByText("버전 기록을 불러오지 못했습니다.");
+  expect(screen.queryByText("Other project")).toBeNull();
+  click("다시 시도");
+  await screen.findByRole("button", { name: /이전 저장본/ });
+  click(/이전 저장본/);
+  click("비공개 초안으로 복원");
+  click("복원 확정");
+  await screen.findByText("다른 창에서 저장했습니다.");
+  click("버전 기록 닫기");
+  expect(screen.getByDisplayValue("Original")).toBeTruthy();
+  expect(adapter).toHaveBeenCalledTimes(5);
+});
+
 it("autosaves the latest title privately and publishes only on explicit save", async () => {
   loadBuilder({ version: "v1", content: { ...savedPortfolio, portfolioTitle: "My draft" } });
   adapter.mockImplementationOnce(reply("v2")).mockImplementationOnce(reply({ portfolioId: 17, draftVersion: "v3" }));

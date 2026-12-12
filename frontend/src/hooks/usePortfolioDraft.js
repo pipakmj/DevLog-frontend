@@ -16,6 +16,8 @@ export function usePortfolioDraft(projectId, json) {
     const { user } = useAuth();
     const userId = user?.userId;
     const state = useRef(null);
+    // A restore can change the server revision without changing the visible fields.
+    const [generation, setGeneration] = useState(0);
     const [notice, setNotice] = useState("");
 
     const begin = useCallback((id, draft) => {
@@ -24,6 +26,7 @@ export function usePortfolioDraft(projectId, json) {
         const copy = tabCopy(key);
         const recovered = copy?.version === version ? copy.content : null;
         state.current = { id, key, version, recovered };
+        setGeneration(previous => previous + 1);
         setNotice(recovered ? "이 탭의 편집 내용을 복구했습니다." :
             draft?.content ? "비공개 초안을 불러왔습니다." : "편집하면 비공개로 자동 저장됩니다.");
         return recovered || draft?.content;
@@ -86,7 +89,7 @@ export function usePortfolioDraft(projectId, json) {
             clearTimeout(entry.timer);
             window.removeEventListener("beforeunload", warn);
         };
-    }, [projectId, json, flush]);
+    }, [projectId, json, flush, generation]);
 
     const published = version => {
         const entry = state.current;
