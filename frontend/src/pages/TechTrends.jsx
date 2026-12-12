@@ -264,7 +264,7 @@ export default function TechTrends() {
                 <div className={`source-badge github`}>GitHub</div>
                 {renderCardActionOverlay(repo)}
                 <div className="card-rank">#{index + 1}</div>
-                <img src={repo.owner.avatar} alt={repo.owner.name} className="github-avatar-large" />
+                <img loading="lazy" decoding="async" src={repo.owner.avatar} alt={repo.owner.name} className="github-avatar-large" />
             </div>
 
             <a href={repo.url} target="_blank" rel="noreferrer" className="card-body">
@@ -313,7 +313,7 @@ export default function TechTrends() {
                 <div className={`source-badge devto`}>Dev.to</div>
                 {renderCardActionOverlay(article)}
                 {article.coverImage ? (
-                    <img src={article.coverImage} alt={article.title} className="devto-cover-img" />
+                    <img loading="lazy" decoding="async" src={article.coverImage} alt={article.title} className="devto-cover-img" />
                 ) : (
                     <div className="devto-placeholder-bg">
                         <span className="devto-icon-large">✍️</span>
@@ -323,7 +323,7 @@ export default function TechTrends() {
 
             <div className="card-body">
                 <div className="devto-author">
-                    <img src={article.author.avatar} alt={article.author.name} className="devto-avatar" />
+                    <img loading="lazy" decoding="async" src={article.author.avatar} alt={article.author.name} className="devto-avatar" />
                     <span>{article.author.name}</span>
                 </div>
                 <a href={article.url} target="_blank" rel="noreferrer" className="devto-title">{article.title}</a>

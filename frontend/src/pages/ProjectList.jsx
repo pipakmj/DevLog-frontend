@@ -4,7 +4,8 @@ import { getProjects, getAllProjects } from '../api/projectApi';
 import { AuthContext } from '../context/AuthContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import '../styles/ProjectList.css';
-import image from '../assets/DevLog_Thumbnail.png';
+import { DEFAULT_THUMBNAIL, displayImage } from '../utils/images';
+import image from '../assets/DevLog_Thumbnail.png?w=880&format=webp&quality=80';
 
 function ProjectList() {
     const [projects, setProjects] = useState([]);
@@ -101,7 +102,12 @@ function ProjectList() {
                         {projects.map(project => (
                             <article key={project.id} className='project-card'>
                                 <div className="card-image">
-                                    <img src={project.thumbnail || image} alt={project.title} />
+                                    <img loading="lazy" decoding="async" alt={project.title}
+                                        src={!project.thumbnail || project.thumbnail === DEFAULT_THUMBNAIL
+                                            ? image : displayImage(project.thumbnail, 880)}
+                                        onError={event => {
+                                            if (event.currentTarget.getAttribute("src") !== image) event.currentTarget.src = image;
+                                        }} />
                                     <div className="card-overlay highlight">
                                         <span>상세 보기</span>
                                     </div>

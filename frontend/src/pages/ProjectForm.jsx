@@ -1,3 +1,4 @@
+import { DEFAULT_THUMBNAIL } from '../utils/images';
 import React, { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { createProject, updateProject, getDetailProject, gitHubAnalyze } from '../api/projectApi';
@@ -9,7 +10,6 @@ function ProjectForm() {
     const { projectId } = useParams();
     const navigate = useNavigate();
     const isEditMode = !!projectId;
-    const DEFAULT_THUMBNAIL = "https://res.cloudinary.com/dewu2ysbn/image/upload/q_auto/f_auto/v1778639810/DevLog_Thumbnail_uzj0x1.png"
 
     const [formData, setFormData] = useState({
         title: "",

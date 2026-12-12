@@ -1,3 +1,4 @@
+import { displayImage } from '../utils/images';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     createPortfolio,
@@ -455,7 +456,7 @@ const PortfolioBuilder = () => {
             <div className={`upload-area ${imageItem.src ? 'has-image' : ''}`}>
                 {imageItem.src ? (
                     <div className="image-preview">
-                        <img src={imageItem.src} alt={label} />
+                        <img loading="lazy" decoding="async" src={displayImage(imageItem.src)} alt={label} />
                         <button className="btn-remove-image" type="button" onClick={() => setImageItem((prev) => ({ ...prev, src: null }))} disabled={isDisabled}>
                             &times;
                         </button>
@@ -661,7 +662,7 @@ const PortfolioBuilder = () => {
                                             <div key={idx} className="ui-image-editor">
                                                 <div className="upload-area has-image">
                                                     <div className="image-preview">
-                                                        <img src={imageItem.src} alt={`UI screen ${idx + 1}`} />
+                                                        <img loading="lazy" decoding="async" src={displayImage(imageItem.src)} alt={`UI screen ${idx + 1}`} />
                                                         <button className="btn-remove-image" type="button" onClick={() => setUiImgs((prev) => prev.filter((_, i) => i !== idx))} disabled={isDisabled}>
                                                             &times;
                                                         </button>
@@ -883,7 +884,7 @@ const PortfolioBuilder = () => {
                                                         <div className="pdf-image-block full">
                                                             <h4>시스템 아키텍처</h4>
                                                             <div className="pdf-img-wrapper">
-                                                                <img src={architectureImg.src} alt="Architecture" />
+                                                                <img loading="lazy" decoding="async" src={displayImage(architectureImg.src)} alt="Architecture" />
                                                             </div>
                                                             {architectureImg.description && <p className="pdf-image-description">{architectureImg.description}</p>}
                                                         </div>
@@ -902,7 +903,7 @@ const PortfolioBuilder = () => {
                                                         <div className="pdf-image-block full">
                                                             <h4>데이터베이스 ERD</h4>
                                                             <div className="pdf-img-wrapper">
-                                                                <img src={erdImg.src} alt="Database ERD" />
+                                                                <img loading="lazy" decoding="async" src={displayImage(erdImg.src)} alt="Database ERD" />
                                                             </div>
                                                             {erdImg.description && <p className="pdf-image-description">{erdImg.description}</p>}
                                                         </div>
@@ -923,7 +924,7 @@ const PortfolioBuilder = () => {
                                                                 <div key={idx} className="pdf-image-block full-width">
                                                                     <h4>주요 UI 화면 {uiImgs.length > 1 ? `(${idx + 1})` : ''}</h4>
                                                                     <div className="pdf-img-wrapper">
-                                                                        <img src={imageItem.src} alt={`UI screen ${idx + 1}`} />
+                                                                        <img loading="lazy" decoding="async" src={displayImage(imageItem.src)} alt={`UI screen ${idx + 1}`} />
                                                                     </div>
                                                                     {imageItem.description && <p className="pdf-image-description">{imageItem.description}</p>}
                                                                 </div>

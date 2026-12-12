@@ -1,3 +1,4 @@
+import { displayImage } from '../utils/images';
 import React, { useRef, useState } from 'react'
 import { uploadImage } from '../utils/uploadImage';
 import '../styles/ImageUploader.css';
@@ -10,11 +11,13 @@ function ImageUploader({ imageUrl, onImageUpload }) {
     const handleFile = async (file) => {
         if (!file || !file.type.startsWith('image/')) return;
         setIsUploading(true);
-        const url = await uploadImage(file);
-        if (url) {
-            onImageUpload(url);
+        try {
+            onImageUpload(await uploadImage(file));
+        } catch {
+            alert("이미지 업로드에 실패했습니다. 다시 시도해주세요.");
+        } finally {
+            setIsUploading(false);
         }
-        setIsUploading(false);
     };
     
     // 클릭으로 파일 선택
@@ -75,7 +78,7 @@ function ImageUploader({ imageUrl, onImageUpload }) {
               </div>
           ) : imageUrl ? (
               <div className="preview-container">
-                  <img src={imageUrl} alt="썸네일 미리보기" className="preview-image" />
+                  <img decoding="async" src={displayImage(imageUrl, 880)} alt="썸네일 미리보기" className="preview-image" />
                   <div className="preview-overlay">
                       <span>🔄 변경하기</span>
                       <button type='button' className="remove-btn" onClick={handleRemove}>✕ 삭제</button>

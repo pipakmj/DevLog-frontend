@@ -1,3 +1,4 @@
+import { displayImage } from '../utils/images';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { getSharedPortfolio } from '../api/portfolioApi';
@@ -126,7 +127,7 @@ const PortfolioShared = () => {
                                         <div className="visual-block glass-panel">
                                             <div className="visual-header">System Architecture</div>
                                             <div className="visual-img">
-                                                <img src={images.architecture.imageUrl} alt="System Architecture" />
+                                                <img loading="lazy" decoding="async" src={displayImage(images.architecture.imageUrl)} alt="System Architecture" />
                                             </div>
                                             {images.architecture.description && (
                                                 <p className="visual-desc">{images.architecture.description}</p>
@@ -137,7 +138,7 @@ const PortfolioShared = () => {
                                         <div className="visual-block glass-panel">
                                             <div className="visual-header">Database ERD</div>
                                             <div className="visual-img">
-                                                <img src={images.erd.imageUrl} alt="Database ERD" />
+                                                <img loading="lazy" decoding="async" src={displayImage(images.erd.imageUrl)} alt="Database ERD" />
                                             </div>
                                             {images.erd.description && (
                                                 <p className="visual-desc">{images.erd.description}</p>
@@ -155,7 +156,7 @@ const PortfolioShared = () => {
                                     {images.ui.map((img, idx) => (
                                         <div key={idx} className="ui-screen-card glass-panel">
                                             <div className="ui-screen-img">
-                                                <img src={img.imageUrl} alt={`UI Screen ${idx + 1}`} />
+                                                <img loading="lazy" decoding="async" src={displayImage(img.imageUrl)} alt={`UI Screen ${idx + 1}`} />
                                             </div>
                                             {img.description && (
                                                 <p className="ui-screen-desc">{img.description}</p>

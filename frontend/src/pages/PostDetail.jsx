@@ -1,3 +1,4 @@
+import { displayImage } from '../utils/images';
 import React, { lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { deletePost, getLikeStatus, getPostDetail, toggleLike, updatePostViewCount } from '../api/postApi';
@@ -13,6 +14,9 @@ function PlainText({ source }) {
 
 const loadMarkdown = () => import('@uiw/react-markdown-preview').catch(() => ({ default: PlainText }));
 const Markdown = lazy(loadMarkdown);
+const markdownComponents = {
+    img: ({ src, alt, title }) => <img src={displayImage(src)} alt={alt || ""} title={title} loading="lazy" decoding="async" />,
+};
 
 function PostDetail() {
     const { postId } = useParams();
@@ -205,7 +209,7 @@ function PostContent({ postId }) {
             </header>
             <div className="post-content">
                 <Suspense fallback={<p role="status">본문을 불러오는 중입니다...</p>}>
-                    <Markdown source={post.content} />
+                    <Markdown source={post.content} components={markdownComponents} />
                 </Suspense>
 
                 <div className="like-section">
