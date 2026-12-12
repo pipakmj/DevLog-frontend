@@ -214,3 +214,22 @@ it("legacy storage migrates to a non-sensitive marker", async () => {
   await import("../src/api/session");
   expect(Object.keys(localStorage)).toEqual([SESSION_MARKER]);
 });
+
+it("trims the deployment URL for both sign-in and session renewal", async () => {
+  const baseURL = "https://api.example.test";
+  vi.stubEnv("VITE_API_BASE_URL", ` ${baseURL}\n`);
+  vi.resetModules();
+  try {
+    const { default: client } = await import("../src/api/axiosInstance");
+    const { signIn } = await import("../src/api/authApi");
+    const { renewSession } = await import("../src/api/session");
+    client.defaults.adapter = async (config) => ok(config);
+    const { config } = await signIn({});
+    await renewSession(10000);
+    expect(config.baseURL).toBe(baseURL);
+    expect(refresh).toHaveBeenCalledExactlyOnceWith("/auth/refresh", {}, expect.objectContaining({ baseURL }));
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});

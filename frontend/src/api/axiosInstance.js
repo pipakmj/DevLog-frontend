@@ -1,14 +1,14 @@
 import axios from "axios";
+import { baseURL } from "./baseURL";
 import { getAccessToken, hasSession, renewSession, sessionVersion } from "./session";
 
-const baseURL = import.meta.env.VITE_API_BASE_URL;
 const DEFAULT_TIMEOUT = 10_000;
 const STARTUP_TIMEOUT = 90_000;
 const IDLE_INTERVAL = 15 * 60_000;
 let lastResponseAt = null;
 
 const axiosInstance = axios.create({
-    baseURL: baseURL,
+    baseURL,
     timeout: DEFAULT_TIMEOUT,
     withCredentials: true
 })

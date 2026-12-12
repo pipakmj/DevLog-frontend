@@ -1,4 +1,5 @@
 import axios from "axios";
+import { baseURL } from "./baseURL";
 
 export const SESSION_MARKER = "devlog:signed-in";
 let accessToken = null;
@@ -45,7 +46,7 @@ export function renewSession(timeout) {
     if (renewal) return renewal;
     const generation = version;
     renewal = axios.post("/auth/refresh", {}, {
-        baseURL: import.meta.env.VITE_API_BASE_URL,
+        baseURL,
         withCredentials: true,
         timeout,
     }).then(({ data }) => {
