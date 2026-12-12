@@ -1,4 +1,6 @@
 import { createPortal } from "react-dom";
+import PortfolioCompletion from "../components/PortfolioCompletion";
+import { portfolioCompletion } from "../utils/portfolioCompletion";
 import PortfolioRecordDraft from "../components/PortfolioRecordDraft";
 import PortfolioTemplatePicker from "../components/PortfolioTemplatePicker";
 import { portfolioTemplate } from "../utils/portfolioTemplates";
@@ -20,15 +22,6 @@ import { uploadImage } from '../utils/uploadImage';
 import '../styles/PortfolioBuilder.css';
 
 const DEFAULT_TECH_STACK = [];
-
-const REQUIRED_SECTIONS = [
-    { key: 'overview', label: '프로젝트 개요' },
-    { key: 'roles', label: '담당 역할' },
-    { key: 'tech', label: '기술 스택' },
-    { key: 'features', label: '주요 기능' },
-    { key: 'troubleshoots', label: '트러블슈팅' },
-    { key: 'metrics', label: '성과/지표' }
-];
 
 const createImageItem = (src = null, description = '') => ({ src, description });
 
@@ -91,6 +84,7 @@ const PortfolioBuilder = () => {
     const [erdImg, setErdImg] = useState(createImageItem());
     const [uiImgs, setUiImgs] = useState([]);
     const [suggestions, setSuggestions] = useState([]);
+    const [guideOpen, setGuideOpen] = useState(false);
     const [aiScore, setAiScore] = useState(null);
     const [aiUsageNotice, setAiUsageNotice] = useState('');
     const [isGenerating, setIsGenerating] = useState(false);
@@ -244,19 +238,8 @@ const PortfolioBuilder = () => {
         }
     };
 
-    const checkCompletion = () => {
-        const missing = [];
-        if (!overview.trim()) missing.push('overview');
-        if (!roles.trim()) missing.push('roles');
-        if (selectedTechs.length === 0) missing.push('tech');
-        if (features.length === 0 || !features.some((f) => f.title.trim())) missing.push('features');
-        if (troubleshoots.length === 0 || !troubleshoots.some((t) => t.issue.trim())) missing.push('troubleshoots');
-        if (!metrics.trim()) missing.push('metrics');
-        return missing;
-    };
-
-    const missingKeys = checkCompletion();
-    const isReadyForPreview = missingKeys.length === 0;
+    const completion = portfolioCompletion({ ...draftPayload, features, troubleshoots });
+    const isReadyForPreview = completion.readyForPreview;
     const isDisabled = !loadedId || loadedId !== selectedProjectId || isLoading || isSaving || isUploading || isGenerating || isDownloading;
 
     const toggleTech = (tech) => setTechStack((prev) => ({ ...prev, [tech]: !prev[tech] }));
@@ -523,6 +506,11 @@ const PortfolioBuilder = () => {
 
                             <RepositoryLinks project={linkedProject} />
                             <fieldset className="portfolio-editor-fields" disabled={isDisabled} hidden={!loadedId}>
+                            <button type="button" className="completion-mobile" aria-haspopup="dialog"
+                                onClick={() => setGuideOpen(true)}>
+                                <strong>작성 완성도 {completion.score}점</strong>
+                                <span>가이드 <span aria-hidden="true">›</span></span>
+                            </button>
                             <div className="form-group">
                                 <label htmlFor="portfolio-title" className="section-label">포트폴리오 제목</label>
                                 <input className="form-input-text" id="portfolio-title" maxLength={120}
@@ -580,21 +568,23 @@ const PortfolioBuilder = () => {
                             <div className="form-divider" />
 
                             <div className="form-group">
-                                <label className="section-label">
+                                <label htmlFor="portfolio-overview" className="section-label">
                                     프로젝트 개요 <span className="required-mark">*</span>
                                 </label>
-                                <textarea value={overview} onChange={(e) => setOverview(e.target.value)} rows={5} className="form-textarea" placeholder="프로젝트의 목적, 대상 사용자, 핵심 가치를 작성하세요." />
+                                <textarea id="portfolio-overview" value={overview} onChange={(e) => setOverview(e.target.value)} rows={5} className="form-textarea"
+                                    placeholder="프로젝트의 목적, 대상 사용자, 핵심 가치를 작성하세요." />
                             </div>
 
                             <div className="form-group">
-                                <label className="section-label">
+                                <label htmlFor="portfolio-roles" className="section-label">
                                     담당 역할 <span className="required-mark">*</span>
                                 </label>
-                                <textarea value={roles} onChange={(e) => setRoles(e.target.value)} rows={3} className="form-textarea" placeholder="예: 기획 100%, 프론트엔드 100%" />
+                                <textarea id="portfolio-roles" value={roles} onChange={(e) => setRoles(e.target.value)} rows={3} className="form-textarea"
+                                    placeholder="예: 기획 100%, 프론트엔드 100%" />
                             </div>
 
                             <div className="form-group">
-                                <label className="section-label">
+                                <label htmlFor="portfolio-tech" className="section-label">
                                     기술 스택 <span className="required-mark">*</span>
                                 </label>
                                 <div className="tech-checkboxes">
@@ -608,7 +598,7 @@ const PortfolioBuilder = () => {
                                 <div className="tech-add-row">
                                     <input
                                         type="text"
-                                        className="form-input-text tech-add-input"
+                                        id="portfolio-tech" className="form-input-text tech-add-input"
                                         value={newTechName}
                                         onChange={(e) => setNewTechName(e.target.value)}
                                         onKeyDown={handleTechInputKeyDown}
@@ -633,11 +623,15 @@ const PortfolioBuilder = () => {
                                             <button className="btn-remove-dynamic" type="button" onClick={() => handleRemoveFeature(idx)} disabled={isDisabled}>
                                                 삭제
                                             </button>
-                                            <input className="form-input-text" placeholder="기능명" value={feature.title} onChange={(e) => handleUpdateFeature(idx, 'title', e.target.value)} />
-                                            <textarea className="form-textarea" rows={2} placeholder="상세 설명" value={feature.description} onChange={(e) => handleUpdateFeature(idx, 'description', e.target.value)} />
+                                            <input id={`portfolio-title-${idx}`} aria-label={`기능 ${idx + 1} 이름`}
+                                                className="form-input-text" placeholder="기능명" value={feature.title}
+                                                onChange={(e) => handleUpdateFeature(idx, 'title', e.target.value)} />
+                                            <textarea id={`portfolio-description-${idx}`} aria-label={`기능 ${idx + 1} 설명`}
+                                                className="form-textarea" rows={2} placeholder="상세 설명" value={feature.description}
+                                                onChange={(e) => handleUpdateFeature(idx, 'description', e.target.value)} />
                                         </div>
                                     ))}
-                                    <button className="btn-add-dynamic" type="button" onClick={handleAddFeature} disabled={isDisabled}>
+                                    <button className="btn-add-dynamic" type="button" id="portfolio-add-features" onClick={handleAddFeature} disabled={isDisabled}>
                                         + 주요 기능 추가
                                     </button>
                                 </div>
@@ -653,21 +647,26 @@ const PortfolioBuilder = () => {
                                             <button className="btn-remove-dynamic" type="button" onClick={() => handleRemoveTroubleshoot(idx)} disabled={isDisabled}>
                                                 삭제
                                             </button>
-                                            <textarea className="form-textarea issue-area" rows={2} placeholder="발생한 문제" value={item.issue} onChange={(e) => handleUpdateTroubleshoot(idx, 'issue', e.target.value)} />
-                                            <textarea className="form-textarea resolution-area" rows={3} placeholder="해결 방법과 결과" value={item.resolution} onChange={(e) => handleUpdateTroubleshoot(idx, 'resolution', e.target.value)} />
+                                            <textarea id={`portfolio-issue-${idx}`} aria-label={`문제 ${idx + 1}`}
+                                                className="form-textarea issue-area" rows={2} placeholder="발생한 문제" value={item.issue}
+                                                onChange={(e) => handleUpdateTroubleshoot(idx, 'issue', e.target.value)} />
+                                            <textarea id={`portfolio-resolution-${idx}`} aria-label={`문제 ${idx + 1} 해결 방법과 결과`}
+                                                className="form-textarea resolution-area" rows={3} placeholder="해결 방법과 결과" value={item.resolution}
+                                                onChange={(e) => handleUpdateTroubleshoot(idx, 'resolution', e.target.value)} />
                                         </div>
                                     ))}
-                                    <button className="btn-add-dynamic" type="button" onClick={handleAddTroubleshoot} disabled={isDisabled}>
+                                    <button className="btn-add-dynamic" type="button" id="portfolio-add-troubleshoots" onClick={handleAddTroubleshoot} disabled={isDisabled}>
                                         + 트러블슈팅 추가
                                     </button>
                                 </div>
                             </div>
 
                             <div className="form-group" style={{ marginTop: '32px' }}>
-                                <label className="section-label">
+                                <label htmlFor="portfolio-metrics" className="section-label">
                                     성과 및 지표 <span className="required-mark">*</span>
                                 </label>
-                                <textarea value={metrics} onChange={(e) => setMetrics(e.target.value)} rows={3} className="form-textarea" placeholder="성능 개선 수치, 사용자 피드백, 배운 점 등을 작성하세요." />
+                                <textarea id="portfolio-metrics" value={metrics} onChange={(e) => setMetrics(e.target.value)} rows={3} className="form-textarea"
+                                    placeholder="성능 개선 수치, 사용자 피드백, 배운 점 등을 작성하세요." />
                             </div>
 
                             <div className="form-divider" />
@@ -743,7 +742,7 @@ const PortfolioBuilder = () => {
                                             <text x="18" y="20.35" className="percentage">{aiScore}%</text>
                                         </svg>
                                     </div>
-                                    <div className="ai-score-label">CONTENT QUALITY</div>
+                                    <div className="ai-score-label">최근 AI 진단 점수</div>
                                 </div>
                             )}
 
@@ -752,23 +751,12 @@ const PortfolioBuilder = () => {
                                     {aiUsageNotice}
                                 </div>
                             )}
-                            <div className="feedback-header">
-                                <div className="ai-icon">✓</div>
-                                <h3>누락 항목 체크리스트</h3>
-                            </div>
-                            <ul className="checklist-items">
-                                {REQUIRED_SECTIONS.map((section) => {
-                                    const isMissing = missingKeys.includes(section.key);
-                                    return (
-                                        <li key={section.key} className={`check-item ${isMissing ? 'missing' : 'done'}`}>
-                                            <span className="check-icon">{isMissing ? '!' : '✓'}</span>
-                                            {section.label}
-                                        </li>
-                                    );
-                                })}
-                            </ul>
+                            {loadedId && loadedId === selectedProjectId && (
+                                <PortfolioCompletion report={completion} disabled={isDisabled}
+                                    open={guideOpen} setOpen={setGuideOpen} />
+                            )}
 
-                            <div className="feedback-header" style={{ marginTop: '32px' }}>
+                            <div className="feedback-header" style={{ marginTop: '22px' }}>
                                 <div className="ai-icon">AI</div>
                                 <h3>AI 개선 제안</h3>
                             </div>

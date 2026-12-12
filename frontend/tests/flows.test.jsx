@@ -75,6 +75,63 @@ function loadBuilder(draft) {
   show(<PortfolioBuilder />);
 }
 
+it("guides edits to a missing description, recalculates immediately and never calls AI", async () => {
+  loadBuilder();
+  await screen.findByDisplayValue("Original");
+  const meter = screen.getByRole("progressbar", { name: "작성 완성도" });
+  expect(meter.value).toBe(90);
+  click(/다음은 주요 기능/);
+  const description = screen.getByLabelText("기능 1 설명");
+  expect(document.activeElement).toBe(description);
+  click("항목별 가이드");
+  const guide = screen.getByRole("dialog", { name: "항목별 작성 가이드" });
+  fireEvent.click(within(guide).getByRole("button", { name: /주요 기능.*10 \/ 20점/ }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(description);
+  change(description, "이메일로 로그인");
+  expect(meter.value).toBe(100);
+  expect(screen.getByText(/모든 항목을 채웠습니다/)).toBeTruthy();
+  change(screen.getByDisplayValue("Complete"), "  ");
+  expect(meter.value).toBe(80);
+  click(/다음은 성과 및 지표/);
+  expect(document.activeElement.id).toBe("portfolio-metrics");
+  expect(adapter).toHaveBeenCalledTimes(2);
+});
+
+it("uses restored draft rows for navigation and keeps guide state out of the autosave payload", async () => {
+  loadBuilder({ version: "v1", content: { ...savedPortfolio, features: [], troubleshoots: [{ issue:"", resolution:"수정" }] } });
+  adapter.mockImplementationOnce(reply("v2"));
+  await screen.findByDisplayValue("수정");
+  const meter = screen.getByRole("progressbar", { name: "작성 완성도" });
+  expect(meter.value).toBe(70);
+  click(/다음은 주요 기능/);
+  expect(document.activeElement).toBe(button("+ 주요 기능 추가"));
+  click("+ 주요 기능 추가");
+  click(/다음은 주요 기능/);
+  expect(document.activeElement).toBe(screen.getByLabelText("기능 1 이름"));
+  fill("기능명", "저장");
+  expect(meter.value).toBe(80);
+  click("항목별 가이드");
+  click(/문제 해결.*10 \/ 20점/);
+  expect(document.activeElement).toBe(screen.getByLabelText("문제 1"));
+  change(document.activeElement, "화면 깨짐");
+  expect(meter.value).toBe(90);
+  click("임시저장");
+  await waitFor(() => expect(adapter).toHaveBeenCalledTimes(3));
+  const payload = JSON.parse(request(2, "put", "/api/projects/8/portfolio/draft").data);
+  expect(payload).toMatchObject({ draftVersion:"v1", troubleshoots: [{ issue:"화면 깨짐", resolution:"수정" }] });
+  expect(payload).not.toHaveProperty("score");
+  expect(JSON.stringify(payload)).not.toMatch(/completion|guideOpen|portfolio-description/);
+});
+
+it("does not display completion for an account without projects", async () => {
+  adapter.mockImplementationOnce(reply({ content: [] }));
+  show(<PortfolioBuilder />);
+  await waitFor(() => expect(adapter).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.queryByRole("button", { name: /가이드/ })).toBeNull();
+});
+
 it("autosaves the latest title privately and publishes only on explicit save", async () => {
   loadBuilder({ version: "v1", content: { ...savedPortfolio, portfolioTitle: "My draft" } });
   adapter.mockImplementationOnce(reply("v2")).mockImplementationOnce(reply({ portfolioId: 17, draftVersion: "v3" }));
