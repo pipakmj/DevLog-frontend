@@ -2,21 +2,21 @@ import { createBrowserRouter } from "react-router-dom";
 import Layout from "../components/Layout";
 import Home from "../pages/Home";
 import Signin from "../pages/Signin";
-import Signup from "../pages/Signup";
-import MyPage from "../pages/MyPage";
 import ProjectList from "../pages/ProjectList";
 import ProjectDetail from "../pages/ProjectDetail";
-import ProjectForm from "../pages/ProjectForm";
 import PostList from "../pages/PostList";
 import PostDetail from "../pages/PostDetail";
 import ProtectedRoute from "../components/ProtectedRoute";
-import FindPassword from "../pages/FindPassword";
-import ResetPassword from "../pages/ResetPassword";
-import Terms from '../pages/Terms.jsx';
-import TechTrends from '../pages/TechTrends.jsx';
 import { lazy, Suspense } from 'react';
 import LoadingSpinner from '../components/LoadingSpinner';
 
+const Signup = lazy(() => import('../pages/Signup.jsx'));
+const MyPage = lazy(() => import('../pages/MyPage.jsx'));
+const ProjectForm = lazy(() => import('../pages/ProjectForm.jsx'));
+const FindPassword = lazy(() => import('../pages/FindPassword.jsx'));
+const ResetPassword = lazy(() => import('../pages/ResetPassword.jsx'));
+const Terms = lazy(() => import('../pages/Terms.jsx'));
+const TechTrends = lazy(() => import('../pages/TechTrends.jsx'));
 const PortfolioBuilder = lazy(() => import('../pages/PortfolioBuilder.jsx'));
 const PortfolioShared = lazy(() => import('../pages/PortfolioShared.jsx'));
 const PostWrite = lazy(() => import('../pages/PostWrite.jsx'));
@@ -68,13 +68,7 @@ export const router = createBrowserRouter([
             },
             {
                 path: "/portfolio/builder",
-                element: (
-                    <ProtectedRoute>
-                        <Suspense fallback={<div className="loading-screen"><LoadingSpinner /></div>}>
-                            <PortfolioBuilder />
-                        </Suspense>
-                    </ProtectedRoute>
-                )
+                element: <ProtectedRoute><PortfolioBuilder /></ProtectedRoute>
             },
             {
                 path: "/posts",
@@ -82,23 +76,11 @@ export const router = createBrowserRouter([
             },
             {
                 path: "/posts/write",
-                element: (
-                    <ProtectedRoute>
-                        <Suspense fallback={<div className="loading-screen"><LoadingSpinner /></div>}>
-                            <PostWrite />
-                        </Suspense>
-                    </ProtectedRoute>
-                )
+                element: <ProtectedRoute><PostWrite /></ProtectedRoute>
             },
             {
                 path: "/posts/edit/:postId",
-                element: (
-                    <ProtectedRoute>
-                        <Suspense fallback={<div className="loading-screen"><LoadingSpinner /></div>}>
-                            <PostWrite />
-                        </Suspense>
-                    </ProtectedRoute>
-                )
+                element: <ProtectedRoute><PostWrite /></ProtectedRoute>
             },
             {
                 path: "/posts/:postId",

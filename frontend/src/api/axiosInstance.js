@@ -1,15 +1,24 @@
 import axios from "axios";
 
 const baseURL = import.meta.env.VITE_API_BASE_URL;
+const DEFAULT_TIMEOUT = 10_000;
+const STARTUP_TIMEOUT = 90_000;
+const IDLE_INTERVAL = 15 * 60_000;
+let lastResponseAt = null;
 
 const axiosInstance = axios.create({
     baseURL: baseURL,
-    timeout: 10000,
+    timeout: DEFAULT_TIMEOUT,
     withCredentials: true
 })
 
 axiosInstance.interceptors.request.use(
     (config) => {
+        // Render가 유휴 상태였을 때 첫 응답을 기다린다. 별도 깨우기 요청이나 재전송은 하지 않는다.
+        if (config.timeout === DEFAULT_TIMEOUT &&
+            (lastResponseAt === null || Date.now() - lastResponseAt >= IDLE_INTERVAL)) {
+            config.timeout = STARTUP_TIMEOUT;
+        }
         const token = localStorage.getItem("accessToken")
 
         if (token) {
@@ -24,8 +33,12 @@ axiosInstance.interceptors.request.use(
 )
 
 axiosInstance.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        lastResponseAt = Date.now();
+        return response;
+    },
     async (error) => {
+        if (error.response) lastResponseAt = Date.now();
         if (error.code === "ECONNABORTED" && error.message.includes("timeout")) {
             alert("서버응답이 너무 느립니다. 잠시 후 다시 시도해주세요.");
             return Promise.reject(new Error("Request Timeout"));

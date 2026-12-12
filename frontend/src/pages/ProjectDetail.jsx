@@ -8,10 +8,14 @@ import '../styles/ProjectDetail.css';
 
 function ProjectDetail() {
     const { projectId } = useParams();
+    return <ProjectContent key={projectId} projectId={projectId} />;
+}
+
+function ProjectContent({ projectId }) {
     const [project, setProject] = useState(null);
     const [commits, setCommits] = useState([]);
     const [page, setPage] = useState(1);
-    const [hasMore, setHasMore] = useState(true);
+    const [hasMore, setHasMore] = useState(false);
     const [isCommitsLoading, setIsCommitsLoading] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const { isLoggedIn, user } = useContext(AuthContext);
@@ -19,27 +23,34 @@ function ProjectDetail() {
     const navigate = useNavigate();
 
     useEffect(() => {
+        let active = true;
         const fetchDetailData = async () => {
             try {
                 const res = await getDetailProject(projectId);
+                if (!active) return;
                 const currentData = res.data.data;
                 setProject(currentData);
+                setIsLoading(false);
 
                 if (currentData && currentData.githubUrl) {
                     const parsed = parseGithubUrl(currentData.githubUrl);
                     if (parsed) {
+                        setIsCommitsLoading(true);
                         const commitData = await getRepoCommits(parsed.owner, parsed.repo, 1);
+                        if (!active) return;
                         setCommits(commitData);
-                        if (commitData.length < 10) setHasMore(false);
+                        setHasMore(commitData.length === 10);
                     }
                 }
             } catch (error) {
+                if (active) setIsLoading(false);
                 console.error("데이터로딩 실패:", error);
             } finally {
-                setIsLoading(false);
+                if (active) setIsCommitsLoading(false);
             }
         };
         fetchDetailData();
+        return () => { active = false; };
     }, [projectId]);
 
     const handleDelete = async () => {
@@ -119,6 +130,7 @@ function ProjectDetail() {
                 </div>
 
                 <div className="horizontal-timeline-container">
+                    {isCommitsLoading && commits.length === 0 && <p role="status">커밋 기록을 불러오는 중입니다...</p>}
                     <div className="timeline-items">
                         <div className="timeline-line"></div>
                         {commits.map((commit, index) => (

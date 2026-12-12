@@ -1,21 +1,30 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { deletePost, getLikeStatus, getPostDetail, toggleLike, updatePostViewCount } from '../api/postApi';
-import MDEditor from '@uiw/react-md-editor';
 import { AuthContext } from '../context/AuthContext';
 import { formatDate } from '../utils/formatDate';
 import LoadingSpinner from '../components/LoadingSpinner';
 import '../styles/PostDetail.css';
 import { createComment, deleteComment, getComments, updateComment } from '../api/commentApi';
 
-function PostDetail() {
+function PlainText({ source }) {
+    return <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{source}</pre>;
+}
 
+const loadMarkdown = () => import('@uiw/react-markdown-preview').catch(() => ({ default: PlainText }));
+const Markdown = lazy(loadMarkdown);
+
+function PostDetail() {
     const { postId } = useParams();
+    return <PostContent key={postId} postId={postId} />;
+}
+
+function PostContent({ postId }) {
     const { isLoggedIn, user } = useContext(AuthContext);
     const navigate = useNavigate();
     const [post, setPost] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
-    const [likes, setLikes] = useState(0);
+    const [likes, setLikes] = useState(null);
     const [isLiked, setIsLiked] = useState(false);
     const [comments, setComments] = useState([]);
     const [commentInput, setCommentInput] = useState("");
@@ -34,24 +43,34 @@ function PostDetail() {
     }, [postId]);
 
     useEffect(() => {
-        const fetchPost = async () => {
-            try {
-                await updatePostViewCount(postId);
-                const postResponse = await getPostDetail(postId);
-                const likeResponse = await getLikeStatus(postId);
+        let active = true;
+        // 본문을 요청하는 동안 뷰어도 내려받는다. 편집기는 작성 화면에서만 사용한다.
+        loadMarkdown();
+        getPostDetail(postId).then(({ data: response }) => {
+            if (!active) return;
+            setPost(response.data);
+            setIsLoading(false);
 
-                setPost(postResponse.data.data);
-                setIsLiked(likeResponse.data.data.isLiked);
-                setLikes(likeResponse.data.data.likeCount);
-            } catch (error) {
-                console.error("게시글 로드 실패", error);
-            } finally {
-                setIsLoading(false);
-            }
-        };
-
-        fetchPost();
-        fetchComments();
+            // 본문을 먼저 보여 주고 부가 정보는 서로 기다리지 않고 갱신한다.
+            fetchComments();
+            updatePostViewCount(postId).then(({ data }) => {
+                if (active && Number.isInteger(data.data)) {
+                    setPost(current => ({ ...current, views: data.data }));
+                }
+            }).catch(error => console.error("조회수 갱신 실패", error));
+            getLikeStatus(postId).then(({ data }) => {
+                if (!active) return;
+                setIsLiked(data.data.isLiked);
+                setLikes(data.data.likeCount);
+            }).catch(error => {
+                if (active) setLikes(undefined);
+                console.error("좋아요 조회 실패", error);
+            });
+        }).catch(error => {
+            if (active) setIsLoading(false);
+            console.error("게시글 로드 실패", error);
+        });
+        return () => { active = false; };
     }, [postId, fetchComments]);
 
     const handleLike = async () => {
@@ -185,12 +204,14 @@ function PostDetail() {
                 </div>
             </header>
             <div className="post-content">
-                <MDEditor.Markdown source={post.content} />
+                <Suspense fallback={<p role="status">본문을 불러오는 중입니다...</p>}>
+                    <Markdown source={post.content} />
+                </Suspense>
 
                 <div className="like-section">
-                    <button className={`like-btn ${isLiked ? 'active' : ''}`} onClick={handleLike}>
+                    <button className={`like-btn ${isLiked ? 'active' : ''}`} onClick={handleLike} disabled={likes === null}>
                         <span className="heart">{isLiked ? '❤️' : '🤍'}</span>
-                        <span className="count">{likes}</span>
+                        <span className="count">{likes === null ? "…" : likes ?? "—"}</span>
                     </button>
                 </div>
 

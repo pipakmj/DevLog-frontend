@@ -1,7 +1,8 @@
 import { Outlet, useLocation } from "react-router-dom";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
+import LoadingSpinner from "./LoadingSpinner";
 
 export default function Layout() {
     const { pathname, hash } = useLocation();
@@ -22,7 +23,9 @@ export default function Layout() {
         <div className="app-layout">
             <Navbar />
             <main className="main-content">
-                <Outlet />
+                <Suspense fallback={<LoadingSpinner message="화면을 불러오는 중입니다..." />}>
+                    <Outlet />
+                </Suspense>
             </main>
             <Footer />
         </div>
