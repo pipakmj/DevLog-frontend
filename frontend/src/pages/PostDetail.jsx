@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react'
+import React, { useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { deletePost, getLikeStatus, getPostDetail, toggleLike, updatePostViewCount } from '../api/postApi';
 import MDEditor from '@uiw/react-md-editor';
@@ -24,14 +24,14 @@ function PostDetail() {
     const [editingId, setEditingId] = useState(null);
     const [editInput, setEditInput] = useState("");
 
-    const fetchComments = async () => {
+    const fetchComments = useCallback(async () => {
         try {
             const res = await getComments(postId);
             setComments(res.data.data);
         } catch (error) {
             console.error("댓글 로드 실패", error);
         }
-    };
+    }, [postId]);
 
     useEffect(() => {
         const fetchPost = async () => {
@@ -52,7 +52,7 @@ function PostDetail() {
 
         fetchPost();
         fetchComments();
-    }, [postId]);
+    }, [postId, fetchComments]);
 
     const handleLike = async () => {
         if (!isLoggedIn) {
@@ -163,9 +163,13 @@ function PostDetail() {
         <div className="post-detail-container" data-color-mode="dark">
             <header className="post-detail-header">
                 <div className="post-category">
-                    <Link to={`/project/${post.projectId}`} className="project-link">
-                        📁 {post.projectName}
-                    </Link>
+                    {post.projectId != null ? (
+                        <Link to={`/project/${post.projectId}`} className="project-link">
+                            📁 {post.projectName}
+                        </Link>
+                    ) : (
+                        <span>연결된 프로젝트 없음</span>
+                    )}
                 </div>
                 <h1>{post.title}</h1>
                 <div className="post-info">

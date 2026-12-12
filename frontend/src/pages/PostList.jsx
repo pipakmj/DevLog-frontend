@@ -11,7 +11,6 @@ function PostList() {
     const [pageInfo, setPageInfo] = useState({ number: 0, totalPages: 0 });
     const [currentPage, setCurrentPage] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
-    const [isLast, setIsLast] = useState(false);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -21,7 +20,6 @@ function PostList() {
                 const res = await getAllPosts(currentPage, 10);
                 const data = res.data.data;
 
-                setIsLast(data.last);
                 setPosts(data.content);
 
                 setPageInfo({
@@ -57,7 +55,7 @@ function PostList() {
                 {posts.map(post => (
                     <article key={post.id} className="post-card">
                         <div className="post-meta">
-                            <span className="post-project">{post.projectName}</span>
+                            <span className="post-project">{post.projectName ?? "연결된 프로젝트 없음"}</span>
                             <span className="post-date">{formatDate(post.date)}</span>
                         </div>
                         <Link to={`/posts/${post.id}`} className="post-title">

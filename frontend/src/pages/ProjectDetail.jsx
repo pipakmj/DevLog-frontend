@@ -43,7 +43,12 @@ function ProjectDetail() {
     }, [projectId]);
 
     const handleDelete = async () => {
-        if (window.confirm("정말로 이 프로젝트를 삭제하시겠습니까?")) {
+        const message = [
+            "이 프로젝트를 삭제할까요?",
+            "TIL은 프로젝트 연결만 해제되고 댓글, 좋아요, 태그와 함께 유지됩니다.",
+            "이 프로젝트에 연결된 포트폴리오가 있다면 함께 삭제됩니다.",
+        ].join("\n\n");
+        if (window.confirm(message)) {
             try {
                 await deleteProject(projectId);
                 alert("프로젝트가 삭제되었습니다.");

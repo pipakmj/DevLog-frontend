@@ -14,6 +14,8 @@ function PostWrite() {
     const [title, setTitle] = useState("");
     const [content, setContent] = useState("");
     const [selectedProject, setSelectedProject] = useState("");
+    const [wasUnlinked, setWasUnlinked] = useState(false);
+    const canStayUnlinked = isEditMode && wasUnlinked;
     const [tagInput, setTagInput] = useState("");
     const [tags, setTags] = useState([]);
     const [myProjects, setMyProjects] = useState([]);
@@ -29,10 +31,11 @@ function PostWrite() {
                 setTitle(data.title);
                 setContent(data.content);
                 setTags(data.tags);
-                setSelectedProject(data.projectId);
+                setWasUnlinked(data.projectId == null);
+                setSelectedProject(data.projectId ?? "");
             });
         }
-    }, [postId]);
+    }, [postId, isEditMode]);
 
     const handleTagKeyDown = (e) => {
         if (e.key === 'Enter' && tagInput.trim() !== '') {
@@ -50,7 +53,7 @@ function PostWrite() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        const postData = { title, content, projectId: selectedProject, tags: tags.join(",") }
+        const postData = { title, content, projectId: selectedProject || null, tags: tags.join(",") };
         try {
             if (isEditMode) {
                 await updatePost(postId, postData);
@@ -186,9 +189,9 @@ function PostWrite() {
                     <select
                         value={selectedProject}
                         onChange={(e) => setSelectedProject(e.target.value)}
-                        required
+                        required={!canStayUnlinked}
                     >
-                        <option value="">관련 프로젝트 선택</option>
+                        <option value="">{canStayUnlinked ? "연결된 프로젝트 없음" : "관련 프로젝트 선택"}</option>
                         {myProjects.map(proj => (
                             <option key={proj.id} value={proj.id}>{proj.title}</option>
                         ))}
