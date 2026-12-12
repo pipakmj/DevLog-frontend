@@ -1,0 +1,106 @@
+.navbar .nav-toggle { display: none; }
+.navbar .nav-links { align-items: center; }
+
+@media (max-width: 960px) {
+    .app-layout .navbar { padding: 8px clamp(16px, 4vw, 32px); min-height: 62px; background: #0f172af5; }
+    .navbar .nav-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 13px;
+        font: inherit;
+        font-size: 15px;
+        color: #e2e8f0;
+        border-radius: 12px;
+        border: 1px solid #334155;
+        background: #172136;
+        cursor: pointer;
+    }
+    .navbar .nav-links {
+        display: none;
+        position: absolute;
+        top: 100%;
+        right: 0;
+        width: min(100%, 380px);
+        max-height: calc(100dvh - 64px);
+        overflow-y: auto;
+        padding: 10px 16px 18px;
+        gap: 3px;
+        background: #0f172a;
+        border: 1px solid #27354a;
+        border-radius: 0 0 16px 16px;
+        box-shadow: 0 18px 36px #02061766;
+    }
+    .navbar .nav-toggle[aria-expanded=true] + .nav-links { display: grid; grid-template-columns: minmax(0,1fr); }
+    .navbar .nav-links a {
+        display: flex;
+        min-height: 44px;
+        align-items: center;
+        padding: 8px 14px;
+        color: #e2e8f0;
+        border-radius: 10px;
+        overflow-wrap: anywhere;
+    }
+    .navbar .nav-links a:is(:hover,:focus-visible) { background: #1e293b; }
+    .navbar .user-nav-group { justify-content: space-between; padding: 4px 10px 4px 0; gap: 4px; }
+    .navbar .logout-btn { min-height: 44px; flex-shrink: 0; }
+}
+
+@media (max-width: 768px) {
+    .app-layout .main-content::before, .app-layout .main-content::after { display: none; }
+    .app-layout :is(h1, h2, h3, p, a, button, label, .tag, .tech-pill),
+    .portfolio-shared-page :is(h1, h2, p, pre, a) { overflow-wrap: anywhere; }
+    .app-layout :is(input:not([type=checkbox]), textarea, select) { min-width: 0; font-size: 16px; }
+    .app-layout .hero { min-height: auto; padding: clamp(72px, 11vh, 115px) 22px; }
+    .app-layout .hero p { font-size: 1.07rem; word-break: keep-all; }
+    .app-layout .features { padding: 52px 18px; }
+    .app-layout .auth-container { padding: 24px 14px; min-height: calc(100svh - 64px); }
+    .app-layout .auth-card, .app-layout .mypage-card { padding: 26px 18px; }
+    .app-layout .auth-form .email-verify-row { gap: 6px; }
+    .app-layout .auth-form :is(.verify-send-btn, .verify-confirm-btn) { padding-inline: 11px; white-space: nowrap; }
+    .app-layout .main-content > :is(.form-container, .post-write-container, .post-list-container,
+        .post-detail-container, .detail-container, .project-list-container, .trends-container, .mypage-container) {
+        width: 100%; padding: 32px 16px;
+    }
+    .app-layout .main-content :is(.detail-links, .list-actions, .post-header, .post-info,
+        .post-meta, .post-detail-footer, .admin-actions, .admin-quick-actions, .comment-meta,
+        .form-buttons, .write-options, .toolbar-right, .trends-toolbar, .write-footer) {
+        flex-wrap: wrap; gap: 10px;
+    }
+    .app-layout .main-content :is(.project-grid, .trend-grid, .meta-input-grid) { grid-template-columns: minmax(0, 1fr); }
+    .app-layout .main-content :is(.post-card, .project-form, .mypage-card, .timeline-card) { padding: 18px; }
+    .app-layout .main-content :is(.timeline-item, .timeline-card) { max-width: calc(100vw - 64px); }
+    .app-layout .main-content :is(.project-text, .comment-content, .commit-msg) { overflow-wrap: anywhere; }
+    .app-layout .main-content :is(.post-content img, .editor-wrapper, .tag-section, .project-form input,
+        .post-write-container select, .portfolio-main, .portfolio-sidebar, .search-bar) { min-width: 0; max-width: 100%; }
+    .app-layout .main-content .portfolio-builder-page { padding: 24px 12px; }
+    .app-layout .portfolio-builder-container { gap: 20px; }
+    .app-layout .portfolio-header h2 { font-size: clamp(1.18rem, 6vw, 1.55rem); gap: 8px; flex-wrap: wrap; word-break: keep-all; }
+    .app-layout .portfolio-header .badge-beta { flex: none; white-space: nowrap; }
+    .app-layout .portfolio-header .header-subtitle { word-break: keep-all; }
+    .app-layout .portfolio-builder-container :is(.portfolio-main, .portfolio-sidebar) { width: 100%; position: static; }
+    .app-layout .portfolio-builder-container .glass-panel { padding: 20px 16px; }
+    .app-layout .main-content .trends-tabs { max-width: 100%; overflow-x: auto; }
+    .app-layout .trends-tabs .tabs-inner {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        width: 100%;
+        padding: 6px;
+    }
+    .app-layout .trends-tabs .tab-btn { justify-content: center; min-height: 44px; padding: 8px 4px; gap: 4px; }
+    .app-layout .trends-tabs .tab-label { font-size: 0.81rem; white-space: normal; }
+    .app-layout .auth-form .email-verify-row button { margin-top: 0; }
+    .app-layout .main-content :is(.title-input, .post-header h1, .detail-header h1, .post-detail-container h1) { font-size: clamp(1.45rem,6vw,2rem); }
+}
+@media (max-width: 480px) {
+    .app-layout .main-content :is(.input-with-button, .write-options, .comment-form, .list-actions) {
+        flex-direction: column; align-items: stretch;
+    }
+    .app-layout .list-actions > button, .app-layout .input-with-button .analyze-btn { min-height: 44px; width: 100%; }
+    .app-layout .trends-toolbar :is(.search-bar, .toolbar-right) { width: 100%; }
+    .app-layout .main-content .post-project { white-space: normal; overflow-wrap: anywhere; }
+    .app-layout .main-content :is(.project-form, .write-form) { gap: 18px; }
+}

@@ -5,6 +5,7 @@ import './Layout.css'
 import { RouterProvider } from 'react-router-dom'
 import { router } from './router/router'
 import { AuthProvider } from './context/AuthContext'
+import './styles/mobile.css'
 
 let lastPath;
 function updatePage({ location }) {
