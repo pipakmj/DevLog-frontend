@@ -91,6 +91,73 @@ it("autosaves the latest title privately and publishes only on explicit save", a
     .toMatchObject({ portfolioTitle: "Release", status: "COMPLETED", draftVersion: "v2" });
 });
 
+it("requests public commits only on demand and applies just the reviewed fields to a private draft", async () => {
+  const fetchCommits = vi.fn(async () => ({
+    ok: true, json: async () => [
+      { sha: "f".repeat(40), commit: { message: "feat: 주간 보고서 생성", author: { email: "unused@example.test" } } },
+      { sha: "e".repeat(40), commit: { message: "feat: 잘못된 병합" }, parents: [{}, {}] },
+    ],
+  }));
+  vi.stubGlobal("fetch", fetchCommits);
+  loadBuilder();
+  adapter.mockImplementationOnce(reply({
+    projectId: 8, description: "Overwritten", myRole: "No",
+    githubUrls: ["https://github.com/team/front", "https://github.com/team/api", "https://invalid.example/test/repo"],
+    posts: [{ id: 1, title: "캐시", excerpt: "문제: 중복 호출\n해결: 캐시 사용", tags: ["Redis"] }],
+  })).mockImplementationOnce(reply("v1"));
+  await screen.findByDisplayValue("Original");
+  expect(fetchCommits).not.toHaveBeenCalled();
+  click("기록으로 초안 만들기");
+  await screen.findByText("주간 보고서 생성");
+  request(2, "get", "/api/portfolio-builder/projects/8/records");
+  expect(fetchCommits).toHaveBeenCalledTimes(2);
+  expect(fetchCommits.mock.calls[0][0]).toBe("https://api.github.com/repos/team/front/commits?per_page=20");
+  expect(fetchCommits.mock.calls[0][1].credentials).toBe("omit");
+  expect(fetchCommits.mock.calls[0][1].headers).toBeUndefined();
+  expect(screen.queryByText("잘못된 병합")).toBeNull();
+  expect(screen.getByRole("checkbox", { name: "Redis" }).checked).toBe(false);
+  expect(screen.getAllByRole("link", { name: "TIL · 캐시" })[0].getAttribute("href")).toBe("/posts/1");
+  fireEvent.click(screen.getByRole("checkbox", { name: /중복 호출/ }));
+  click("1개 반영하기");
+  expect(screen.getByDisplayValue("Original")).toBeTruthy();
+  expect(screen.getByDisplayValue("주간 보고서 생성")).toBeTruthy();
+  click("임시저장");
+  await waitFor(() => expect(adapter).toHaveBeenCalledTimes(4));
+  const draft = JSON.parse(request(3, "put", "/api/projects/8/portfolio/draft").data);
+  expect(draft).toMatchObject({ status: "DRAFT", roles: "Owner", overview: "Original",
+    metrics: "Complete", techStack: ["Java"], troubleshoots: savedPortfolio.troubleshoots });
+  expect(draft.features.map(item => item.title)).toEqual(["Login", "주간 보고서 생성"]);
+  expect(JSON.stringify(draft)).not.toMatch(/unused|github\.com|중복 호출|캐시 사용/);
+});
+
+it("keeps TIL suggestions when GitHub is unavailable and cancels without saving", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 403 })));
+  loadBuilder();
+  adapter.mockImplementationOnce(reply({ projectId: 8, githubUrls: ["https://github.com/team/web"],
+    posts: [{ id: 2, title: "태그별 조회 구현", excerpt: "", tags: [] }] }));
+  await screen.findByDisplayValue("Original");
+  click("기록으로 초안 만들기");
+  await screen.findByText(/저장소는 읽지 못했습니다/);
+  expect(screen.getByRole("checkbox", { name: "태그별 조회 구현" })).toBeTruthy();
+  click("초안 검토 닫기");
+  expect(screen.queryByDisplayValue("태그별 조회 구현")).toBeNull();
+  expect(adapter).toHaveBeenCalledTimes(3);
+});
+
+it("rejects mismatched project data and permits retry without stale suggestions", async () => {
+  loadBuilder();
+  adapter.mockImplementationOnce(reply({ projectId: 9, posts: [], myRole: "Other" }))
+    .mockImplementationOnce(reply({ projectId: 8, posts: [] }));
+  await screen.findByDisplayValue("Original");
+  click("기록으로 초안 만들기");
+  await screen.findByText(/프로젝트 기록을 불러오지 못했습니다/);
+  click("다시 시도");
+  await screen.findByText(/추가할 내용이 없습니다/);
+  expect(screen.queryByText("Other")).toBeNull();
+  expect(button("0개 반영하기").disabled).toBe(true);
+  expect(adapter).toHaveBeenCalledTimes(4);
+});
+
 it("starts with basic and carries template-only edits through draft and publish", async () => {
   loadBuilder();
   adapter.mockImplementationOnce(reply("v1")).mockImplementationOnce(reply({ portfolioId: 17, draftVersion: "v2" }));

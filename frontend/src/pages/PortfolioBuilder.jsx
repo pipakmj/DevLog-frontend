@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import PortfolioRecordDraft from "../components/PortfolioRecordDraft";
 import PortfolioTemplatePicker from "../components/PortfolioTemplatePicker";
 import { portfolioTemplate } from "../utils/portfolioTemplates";
 import PortfolioViews from "../components/PortfolioViews";
@@ -358,6 +359,25 @@ const PortfolioBuilder = () => {
         }
     };
 
+    const applyRecords = items => {
+        const values = field => items.filter(item => item.field === field);
+        const fill = (field, setValue) => {
+            const [item] = values(field);
+            if (item) setValue(previous => previous.trim() ? previous : item.text);
+        };
+        fill("overview", setOverview);
+        fill("roles", setRoles);
+        fill("metrics", setMetrics);
+        const tech = values("techStack").map(item => [item.text, true]);
+        if (tech.length) setTechStack(previous => ({ ...previous, ...Object.fromEntries(tech) }));
+        const additions = values("features").map(item => ({ title: item.text, description: item.detail }));
+        if (additions.length) setFeatures(previous => [...previous, ...additions]);
+        const fixes = values("troubleshoots").map(item => ({ issue: item.text, resolution: item.detail }));
+        if (fixes.length) setTroubleshoots(previous => [...previous, ...fixes]);
+        setSuggestions([]);
+        setAiScore(null);
+    };
+
     const handleGenerateAIDraft = async () => {
         setIsGenerating(true);
         setAiUsageNotice('');
@@ -510,6 +530,7 @@ const PortfolioBuilder = () => {
                                     placeholder={linkedProject?.projectName || '포트폴리오 제목을 입력하세요'} />
                                 <small className="draft-hint">비워 두면 프로젝트명을 사용합니다. {portfolioTitle.length}/120</small>
                             </div>
+                            <PortfolioRecordDraft key={loadedId} form={draftPayload} onApply={applyRecords} />
                             <PortfolioTemplatePicker
                                 onChange={setTemplateId}
                                 portfolio={{
