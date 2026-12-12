@@ -328,6 +328,108 @@ it("blocks publication on draft conflict without discarding the edit", async () 
   expect(adapter).toHaveBeenCalledTimes(3);
 });
 
+it("gives visitors a next step when a shared link is no longer available", async () => {
+  adapter.mockImplementationOnce(reject(404, "포트폴리오를 찾을 수 없습니다."));
+  show(<PortfolioShared />, "/portfolio/share/expired", "/portfolio/share/:shareToken", false);
+  await screen.findByText(/작성자에게 최신 링크를 요청해 주세요/);
+  expect(screen.queryByRole("article")).toBeNull();
+  expect(screen.getByRole("link", { name: /홈으로/ }).getAttribute("href")).toBe("/");
+  expect(adapter).toHaveBeenCalledTimes(1);
+});
+
+const shareRoute = "/api/portfolios/17/share";
+const linkState = token => ({ portfolioId: 17, isPublic: Boolean(token), shareToken: token,
+  shareUrl: token ? "/portfolio/share/" + token : null });
+
+it("reads the latest link on demand and never publishes the restored draft on copy or cancel", async () => {
+  const copy = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText: copy } });
+  loadBuilder({ version: "v4", content: { ...savedPortfolio, overview: "Private text" } });
+  adapter.mockImplementationOnce(reply(linkState("pf_original")));
+  await screen.findByDisplayValue("Private text");
+  expect(adapter).toHaveBeenCalledTimes(2);
+  click(/공유 링크 관리$/);
+  const address = await screen.findByLabelText("공유 주소");
+  expect(address.value).toBe(window.location.origin + "/portfolio/share/pf_original");
+  request(2, "get", shareRoute);
+  click("링크 복사");
+  await screen.findByText("링크를 복사했습니다.");
+  expect(copy).toHaveBeenCalledWith(address.value);
+  click("공유 중단");
+  expect(document.activeElement).toBe(button("취소"));
+  click("취소");
+  click("공유 링크 관리 닫기");
+  expect(screen.getByDisplayValue("Private text")).toBeTruthy();
+  expect(adapter).toHaveBeenCalledTimes(3);
+});
+
+it("rotates, deactivates and re-enables only the saved portfolio after separate confirmations", async () => {
+  loadBuilder({ version: "v5", content: { ...savedPortfolio, portfolioTitle: "Private edit" } });
+  for (const token of ["pf_one", "pf_two", null, "pf_three"]) {
+    adapter.mockImplementationOnce(reply(linkState(token)));
+  }
+  await screen.findByDisplayValue("Private edit");
+  click(/공유 링크 관리$/);
+  await screen.findByLabelText("공유 주소");
+  click("링크 재발급");
+  expect(adapter).toHaveBeenCalledTimes(3);
+  click("링크 재발급 확인");
+  await screen.findByDisplayValue(/pf_two$/);
+  expect(JSON.parse(request(3, "post", shareRoute).data)).toEqual({
+    isPublic: true, regenerate: true, expectedShareToken: "pf_one",
+  });
+  click("공유 중단");
+  click("공유 중단 확인");
+  await screen.findByText(/기존 링크는 사용할 수 없습니다/);
+  expect(screen.queryByLabelText("공유 주소")).toBeNull();
+  expect(JSON.parse(request(4, "post", shareRoute).data)).toEqual({
+    isPublic: false, regenerate: false, expectedShareToken: "pf_two",
+  });
+  click("저장본 공유 시작");
+  click("저장본 공유 시작 확인");
+  await screen.findByDisplayValue(/pf_three$/);
+  expect(JSON.parse(request(5, "post", shareRoute).data)).toEqual({
+    isPublic: true, regenerate: false, expectedShareToken: "",
+  });
+  click("공유 링크 관리 닫기");
+  expect(screen.getByDisplayValue("Private edit")).toBeTruthy();
+  expect(adapter).toHaveBeenCalledTimes(6);
+});
+
+it("hides stale URLs and refreshes after a conflict without retrying a write", async () => {
+  loadBuilder();
+  adapter.mockImplementationOnce(reply(linkState("pf_old")))
+    .mockImplementationOnce(reject(409, "공유 상태가 변경됐습니다."))
+    .mockImplementationOnce(reply(linkState("pf_new")));
+  await screen.findByDisplayValue("Original");
+  click(/공유 링크 관리$/);
+  await screen.findByDisplayValue(/pf_old$/);
+  click("공유 중단");
+  click("공유 중단 확인");
+  await screen.findByText("공유 상태가 변경됐습니다.");
+  expect(screen.queryByLabelText("공유 주소")).toBeNull();
+  expect(screen.queryByRole("button", { name: "링크 복사" })).toBeNull();
+  click("최신 상태 확인");
+  await screen.findByDisplayValue(/pf_new$/);
+  request(4, "get", shareRoute);
+  expect(adapter).toHaveBeenCalledTimes(5);
+});
+
+it("does not present a different portfolio's link after an unexpected response", async () => {
+  loadBuilder();
+  adapter.mockImplementationOnce(reply({ ...linkState("wrong"), portfolioId: 32 }));
+  await screen.findByDisplayValue("Original");
+  click(/공유 링크 관리$/);
+  await screen.findByRole("alert");
+  expect(screen.queryByLabelText("공유 주소")).toBeNull();
+  click("공유 링크 관리 닫기");
+  adapter.mockImplementationOnce(reply(linkState(null)));
+  click("공유하기");
+  await screen.findByText("저장본 공유 시작");
+  request(3, "get", shareRoute);
+  expect(adapter).toHaveBeenCalledTimes(4);
+});
+
 it("displays private daily counts with dates on request", async () => {
   loadBuilder();
   adapter.mockImplementationOnce(reply({ total: 12, today: 3, days: [{ date: "2026-12-13", views: 3 }] }));

@@ -48,9 +48,32 @@ export const downloadPortfolioPdf = (portfolioId, fileName) => {
     );
 };
 
-export const createPortfolioShareLink = (portfolioId, isPublic = true) => {
-    return axiosInstance.post(`/api/portfolios/${portfolioId}/share`, { isPublic });
-};
+function shareToken(response, id) {
+    const result = response.data.data;
+    if (!result || String(result.portfolioId) !== String(id)) throw new Error("Unexpected portfolio");
+    if (result.isPublic === false && !result.shareToken) return "";
+    if (result.isPublic === true && typeof result.shareToken === "string" && /^[A-Za-z0-9_-]+$/.test(result.shareToken)) {
+        return result.shareToken;
+    }
+    throw new Error("Invalid share state");
+}
+
+export const getPortfolioShare = async (id, signal) =>
+    shareToken(await axiosInstance.get(`/api/portfolios/${id}/share`, { signal }), id);
+
+export async function changePortfolioShare(id, action, expectedShareToken) {
+    if (!["enable", "regenerate", "stop"].includes(action) || typeof expectedShareToken !== "string") {
+        throw new Error("Check the current link first");
+    }
+    const isPublic = action !== "stop";
+    const token = shareToken(await axiosInstance.post(`/api/portfolios/${id}/share`, {
+        isPublic, regenerate: action === "regenerate", expectedShareToken,
+    }), id);
+    if (Boolean(token) !== isPublic || (action === "regenerate" && token === expectedShareToken)) {
+        throw new Error("Share change not confirmed");
+    }
+    return token;
+}
 
 export const getPortfolioVersions = (id, signal) =>
     axiosInstance.get(`/api/portfolios/${id}/versions`, { signal });

@@ -5,6 +5,7 @@ import PortfolioHistory from "../components/PortfolioHistory";
 import PortfolioRecordDraft from "../components/PortfolioRecordDraft";
 import PortfolioTemplatePicker from "../components/PortfolioTemplatePicker";
 import { portfolioTemplate } from "../utils/portfolioTemplates";
+import PortfolioShare from "../components/PortfolioShare";
 import PortfolioViews from "../components/PortfolioViews";
 import { usePortfolioDraft } from "../hooks/usePortfolioDraft";
 import RepositoryLinks from "../components/RepositoryLinks";
@@ -13,7 +14,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
     createPortfolio,
     createPortfolioPreview,
-    createPortfolioShareLink,
+    changePortfolioShare,
     getPortfolioAiFeedback,
     getPortfolioBuilderProjects,
     getProjectPortfolio,
@@ -104,7 +105,8 @@ const PortfolioBuilder = () => {
     const [isSaving, setIsSaving] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
-    const [shareModal, setShareModal] = useState({ isOpen: false, url: '', copied: false });
+    const [shareToken, setShareToken] = useState("");
+    const [shareModal, setShareModal] = useState(null);
 
     // 요약 정보 상태 (직접 수정 가능)
     const [projectPeriod, setProjectPeriod] = useState('');
@@ -226,6 +228,7 @@ const PortfolioBuilder = () => {
                 const portfolio = draft || saved;
                 setLoadedId(selectedProjectId);
                 setPortfolioId(exists ? saved?.id || null : null);
+                setShareToken(exists && saved?.isPublic ? saved.shareToken : "");
                 applyPortfolio(portfolio, selectedProject, saved?.templateId);
             } catch (error) {
                 if (!active) return;
@@ -247,6 +250,8 @@ const PortfolioBuilder = () => {
             if (loadedId) await flush();
             setLoadedId('');
             setPortfolioId(null);
+            setShareModal(null);
+            setShareToken("");
             setSelectedProjectId(id);
         } catch (error) {
             alert(error.response?.data?.message || '임시저장 후 다시 전환해 주세요.');
@@ -416,32 +421,23 @@ const PortfolioBuilder = () => {
     };
 
     const handleShare = async () => {
+        if (portfolioId && shareToken === null) {
+            setShareModal({ warning: "공유 상태를 확인한 후 공유하기를 다시 눌러 주세요." });
+            return;
+        }
         const savedPortfolioId = await persistPortfolio('COMPLETED');
         if (!savedPortfolioId) return;
         setIsSaving(true);
         try {
-            const response = await createPortfolioShareLink(savedPortfolioId, true);
-            const data = getResponseData(response);
-            const shareUrl = data?.shareUrl;
-            if (shareUrl) {
-                // 시스템 전체 URL을 고려하여 절대 경로로 처리 (필요시 window.location.origin 사용)
-                const fullUrl = shareUrl.startsWith('http') ? shareUrl : `${window.location.origin}${shareUrl}`;
-                setShareModal({ isOpen: true, url: fullUrl, copied: false });
-            }
+            const token = await changePortfolioShare(savedPortfolioId, "enable", shareToken);
+            setShareToken(token);
+            setShareModal({ issued: token });
         } catch (error) {
-            alert(error.response?.data?.message || '공유 링크 생성에 실패했습니다.');
+            setShareToken(null);
+            setShareModal({ warning: error.response?.data?.message ||
+                "저장은 완료했습니다. 링크 변경 결과를 확인해 주세요." });
         } finally {
             setIsSaving(false);
-        }
-    };
-
-    const copyShareUrl = async () => {
-        try {
-            await navigator.clipboard.writeText(shareModal.url);
-            setShareModal(prev => ({ ...prev, copied: true }));
-            setTimeout(() => setShareModal(prev => ({ ...prev, copied: false })), 2000);
-        } catch {
-            alert('클립보드 복사에 실패했습니다.');
         }
     };
 
@@ -790,10 +786,20 @@ const PortfolioBuilder = () => {
                                 {suggestions.length === 0 && <p style={{ color: '#64748b', fontSize: '0.9rem' }}>조회된 개선 제안이 없습니다.</p>}
                             </div>
 
-                            {portfolioId && loadedId && <PortfolioViews key={portfolioId} id={portfolioId} />}
+                            {portfolioId && loadedId && (
+                                <>
+                                    <PortfolioShare key={`share-${portfolioId}`} id={portfolioId} token={shareToken}
+                                        onChange={setShareToken} modal={shareModal} setModal={setShareModal} disabled={isDisabled} />
+                                    <PortfolioViews key={portfolioId} id={portfolioId} />
+                                </>
+                            )}
                             <div className="sidebar-actions-sticky">
                                 <p role="status" className="draft-notice">{loadedId && notice}</p>
-                                <small className="draft-hint">저장하기 또는 공유하기를 누르면 공유본에 반영됩니다.</small>
+                                <small className="draft-hint">{shareToken === null
+                                    ? "공유 링크 관리에서 현재 상태를 확인해 주세요."
+                                    : shareToken
+                                    ? "저장하기 또는 공유하기를 누르면 공유본에 반영됩니다."
+                                    : "공유하기를 누르면 편집본이 저장되고 링크가 공개됩니다."}</small>
                                 <div className="sidebar-action-grid">
                                     <button className="btn-sidebar btn-temp-save" type="button" onClick={() => persistPortfolio('DRAFT')} disabled={isDisabled || !selectedProjectId}>
                                         {isSaving ? '저장 중...' : '임시저장'}
@@ -828,30 +834,6 @@ const PortfolioBuilder = () => {
                         </div>, document.body
                     )}
 
-                    {shareModal.isOpen && createPortal(
-                        <div className="preview-modal-overlay fadeIn" onClick={() => setShareModal(prev => ({ ...prev, isOpen: false }))}>
-                            <div className="share-modal-card scaleUp" onClick={e => e.stopPropagation()}>
-                                <div className="share-modal-header">
-                                    <h3>🎉 공유 링크가 생성되었습니다!</h3>
-                                    <button className="btn-close" onClick={() => setShareModal(prev => ({ ...prev, isOpen: false }))}>&times;</button>
-                                </div>
-                                <div className="share-modal-body">
-                                    <p>나의 포트폴리오를 동료나 채용 담당자에게 공유해 보세요.</p>
-                                    <div className="share-url-box">
-                                        <input type="text" readOnly value={shareModal.url} className="share-url-input" />
-                                        <button className={`btn-copy ${shareModal.copied ? 'success' : ''}`} onClick={copyShareUrl}>
-                                            {shareModal.copied ? '복사 완료!' : '복사하기'}
-                                        </button>
-                                    </div>
-                                    <div className="share-modal-actions">
-                                        <a href={shareModal.url} target="_blank" rel="noopener noreferrer" className="btn-preview-link">
-                                            새 탭에서 확인하기
-                                        </a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>, document.body
-                    )}
                 </div>
             </div>
         </div>
