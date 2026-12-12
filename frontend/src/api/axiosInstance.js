@@ -14,7 +14,7 @@ const axiosInstance = axios.create({
 
 axiosInstance.interceptors.request.use(
     (config) => {
-        // Render가 유휴 상태였을 때 첫 응답을 기다린다. 별도 깨우기 요청이나 재전송은 하지 않는다.
+        // 별도 깨우기 요청 없이 첫 응답을 기다린다.
         if (config.timeout === DEFAULT_TIMEOUT &&
             (lastResponseAt === null || Date.now() - lastResponseAt >= IDLE_INTERVAL)) {
             config.timeout = STARTUP_TIMEOUT;
@@ -45,6 +45,17 @@ axiosInstance.interceptors.response.use(
         }
 
         const originalRequest = error.config;
+        if (!originalRequest) return Promise.reject(error);
+
+        // 서버 기동 중 일시 오류가 나면 공개 목록 GET만 한 번 더 시도한다.
+        const path = originalRequest.url?.split("?")[0];
+        if (originalRequest.method === "get" && originalRequest.timeout === STARTUP_TIMEOUT &&
+            (path === "/api/posts" || path === "/api/project/all") &&
+            [500, 502, 503, 504].includes(error.response?.status) &&
+            !originalRequest._startupRetried && !originalRequest.signal?.aborted) {
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            return axiosInstance({ ...originalRequest, _startupRetried: true });
+        }
 
         // 로그인이나 회원가입 시 발생하는 401 에러는 리프레시 로직을 타지 않음
         const isAuthRequest = originalRequest.url.includes("/auth/signin") || originalRequest.url.includes("/auth/signup");
