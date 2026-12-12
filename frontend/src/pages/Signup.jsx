@@ -88,14 +88,13 @@ function Signup() {
         setErrorMessage("");
 
         try {
-            const res = await signUp({
+            await signUp({
                 email: userEmail,
                 password: userPassword,
                 nickname: userNickname,
                 bio: "",
                 github_url: userGithubUrl
             })
-            console.log("sign up success", res.data);
             navigate("/signin")
         } catch (error) {
             const message = error.response?.data?.message || "회원가입 중 오류가 발생했습니다.";

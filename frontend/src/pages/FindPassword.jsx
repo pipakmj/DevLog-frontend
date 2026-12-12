@@ -1,3 +1,4 @@
+import { setResetToken } from "../api/session";
 import React, { useState } from 'react'
 import '../styles/Auth.css';
 import { Link, useNavigate } from 'react-router-dom';
@@ -18,10 +19,9 @@ function FindPassword() {
         setErrorMessage("");
         try {
             await findPassword(userEmail);
-            alert("해당 이메일에 인증코드를 보냈습니다.")
+            alert("가입된 이메일이라면 인증 코드를 보냈습니다.")
             setIsSended(true);
         } catch (error) {
-            console.error(error);
             const message = error.response?.data?.message || "비밀번호 찾기 중 오류가 발생했습니다.";
             setErrorMessage(message);
         } finally { 
@@ -38,11 +38,10 @@ function FindPassword() {
                 email: userEmail,
                 code: valificationCode
             });
-            localStorage.setItem("resetToken", res.data.data);
+            setResetToken(res.data.data);
             alert("인증되었습니다.")
             navigate("/passwordreset")
         } catch (error) {
-            console.error(error);
             const message = error.response?.data?.message || "비밀번호 찾기 중 오류가 발생했습니다.";
             setErrorMessage(message);
         } finally { 
@@ -56,7 +55,7 @@ function FindPassword() {
           <div className='auth-card'>
               <div className='auth-header'>
                   <h1>DevLog</h1>
-                  <p>비밀전호 찾기</p>
+                  <p>비밀번호 찾기</p>
               </div>
 
               <form className='auth-form' >

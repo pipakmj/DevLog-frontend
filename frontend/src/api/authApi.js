@@ -4,7 +4,7 @@ export const getExpiryTime = (token) => {
     try {
         const payload = JSON.parse(atob(token.split(".")[1]));
         return payload.exp * 1000;
-    } catch (error) {
+    } catch {
         return 0;
     }
 }
@@ -18,7 +18,7 @@ export const signUp = (data) => {
 }
 
 export const signUpSendCode = (email) => { 
-    return axiosInstance.post(`/auth/signup/send-code?email=${email}`);
+    return axiosInstance.post("/auth/signup/send-code", new URLSearchParams({ email }));
 };
 
 export const signUpVerifyCode = (data) => {
@@ -26,7 +26,7 @@ export const signUpVerifyCode = (data) => {
 };
 
 export const findPassword = (email) => { 
-    return axiosInstance.post(`/auth/password/forgot?email=${email}`);
+    return axiosInstance.post("/auth/password/forgot", new URLSearchParams({ email }));
 }
 
 export const sendValificationCode = (data) => { 

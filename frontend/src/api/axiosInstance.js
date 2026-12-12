@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getAccessToken, hasSession, renewSession, sessionVersion } from "./session";
 
 const baseURL = import.meta.env.VITE_API_BASE_URL;
 const DEFAULT_TIMEOUT = 10_000;
@@ -13,16 +14,24 @@ const axiosInstance = axios.create({
 })
 
 axiosInstance.interceptors.request.use(
-    (config) => {
+    async (config) => {
         // 별도 깨우기 요청 없이 첫 응답을 기다린다.
         if (config.timeout === DEFAULT_TIMEOUT &&
             (lastResponseAt === null || Date.now() - lastResponseAt >= IDLE_INTERVAL)) {
             config.timeout = STARTUP_TIMEOUT;
         }
-        const token = localStorage.getItem("accessToken")
-
-        if (token) {
-            config.headers.Authorization = `Bearer ${token}`
+        const path = config.url?.split("?")[0] ?? "";
+        const publicRead = config.method === "get" &&
+            (/^\/api\/project\/(all|\d+)$/.test(path) ||
+                /^\/api\/posts(?:\/\d+(?:\/comments)?)?$/.test(path) ||
+                path.startsWith("/api/portfolios/share/"));
+        const publicView = config.method === "patch" && /^\/api\/posts\/\d+\/views$/.test(path);
+        const needsSession = !publicRead && !publicView &&
+            (path === "/auth/signout" || path.startsWith("/api/"));
+        if (needsSession && hasSession()) {
+            config._sessionVersion = sessionVersion();
+            const token = getAccessToken() || await renewSession(config.timeout);
+            config.headers.Authorization = `Bearer ${token}`;
         }
 
         return config
@@ -57,30 +66,16 @@ axiosInstance.interceptors.response.use(
             return axiosInstance({ ...originalRequest, _startupRetried: true });
         }
 
-        // 로그인이나 회원가입 시 발생하는 401 에러는 리프레시 로직을 타지 않음
-        const isAuthRequest = originalRequest.url.includes("/auth/signin") || originalRequest.url.includes("/auth/signup");
-
-        if (error.response?.status === 401 && !originalRequest._retry && !isAuthRequest) {
-            if (originalRequest._silent) {
-                return Promise.reject(error);
-            }
-
+        if (error.response?.status === 401 && !originalRequest._retry && !originalRequest._silent &&
+            originalRequest.headers?.Authorization && hasSession() &&
+            originalRequest._sessionVersion === sessionVersion()) {
             originalRequest._retry = true;
-            try {
-                const res = await axios.post(`${baseURL}/auth/refresh`, {}, { withCredentials: true });
-                const newAccessToken = res.data?.data?.access_token || res.data?.data?.accessToken;
-
-                if (newAccessToken) {
-                    localStorage.setItem("accessToken", newAccessToken);
-                    originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-                    return axiosInstance(originalRequest);
-                }
-            } catch (refreshError) {
-                window.dispatchEvent(new CustomEvent("auth:logout", {
-                    detail: { message: "세션이 만료되었습니다. 다시 로그인해 주세요." }
-                }));
-                return Promise.reject(refreshError);
+            const token = getAccessToken();
+            // 동시에 실패한 요청들은 이미 갱신된 토큰 또는 같은 갱신 요청을 공유한다.
+            if (!token || originalRequest.headers.Authorization === `Bearer ${token}`) {
+                await renewSession(DEFAULT_TIMEOUT);
             }
+            return axiosInstance(originalRequest);
         }
         return Promise.reject(error);
     }

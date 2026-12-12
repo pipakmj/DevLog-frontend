@@ -1,20 +1,28 @@
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { clearSession, getResetToken } from '../api/session';
 import { resetPassword } from '../api/authApi';
 
 function ResetPassword() {
     const navigate = useNavigate();
-    const resetToken = localStorage.getItem("resetToken");
+    const resetToken = getResetToken();
     const [newPassword, setNewPassword] = useState("");
     const [checkPassword, setCheckPassword] = useState("");
    
     const isPasswordMatch = newPassword === checkPassword;
-    if (!resetToken) return <div>잘못된 접근입니다.</div>;
+    if (!resetToken) return (
+        <div className="auth-container">
+            <div className="auth-card">
+                <p>비밀번호를 변경하려면 이메일 인증을 다시 진행해 주세요.</p>
+                <Link to="/forgot-password">인증 코드 요청하기</Link>
+            </div>
+        </div>
+    );
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!resetToken) {
-            alert("유효하지 않은 접근입니다. 토큰이 없습니다.");
+        if (!newPassword || !isPasswordMatch) {
+            alert("새 비밀번호와 확인란에 같은 비밀번호를 입력해 주세요.");
             return;
         }
         try {
@@ -23,10 +31,11 @@ function ResetPassword() {
                 newPassword: newPassword
             });
             alert("비밀번호가 성공적으로 변경되었습니다. 다시 로그인해주세요.");
-            localStorage.removeItem("resetToken")
-            navigate("/signin");
-        } catch (error) {
-            alert("토큰이 만료되었거나 올바르지 않습니다."+error);
+            clearSession();
+            window.dispatchEvent(new Event("auth:expired"));
+            navigate("/signin", { replace: true });
+        } catch {
+            alert("비밀번호 변경에 실패했습니다. 인증이 만료됐다면 코드를 다시 요청해 주세요.");
         }
     };
   return (

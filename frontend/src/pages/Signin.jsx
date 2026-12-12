@@ -26,11 +26,8 @@ function Signin() {
                 email: userEmail,
                 password: userPassword,
             })
-            console.log("login success", res.data);
-            const accessToken = res.data.data?.accessToken;
-            if (accessToken) {
-                localStorage.setItem("accessToken", accessToken);
-                login({ nickname: res.data.data.nickname }); 
+            if (res.data.data?.accessToken) {
+                login(res.data.data);
                 alert("로그인 성공!");
                 navigate(from, {replace: true});
             } else {

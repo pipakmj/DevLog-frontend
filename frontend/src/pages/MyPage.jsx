@@ -5,7 +5,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import '../styles/MyPage.css';
 
 function MyPage() {
-    const { user, login } = useContext(AuthContext);
+    const { login } = useContext(AuthContext);
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
 
@@ -21,8 +21,8 @@ function MyPage() {
             try {
                 const res = await getMyInfo();
                 setUserInfo(res.data.data);
-            } catch (error) {
-                console.error("프로필을 불러오는데 실패했습니다.", error);
+            } catch {
+                alert("프로필을 불러오지 못했습니다.");
             } finally {
                 setIsLoading(false);
             }
@@ -40,7 +40,7 @@ function MyPage() {
         e.preventDefault();
         setIsSaving(true);
         try {
-            const res = await updateMyInfo({
+            await updateMyInfo({
                 nickname: userInfo.nickname,
                 bio: userInfo.bio,
                 github_url: userInfo.github_url
@@ -48,8 +48,7 @@ function MyPage() {
             
             login({ nickname: userInfo.nickname });
             alert("프로필이 성공적으로 수정되었습니다!");
-        } catch (error) {
-            console.error("프로필 수정 실패:", error);
+        } catch {
             alert("프로필 수정 중 오류가 발생했습니다.");
         } finally {
             setIsSaving(false);

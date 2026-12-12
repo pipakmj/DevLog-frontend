@@ -1,79 +1,70 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useState, useEffect, useCallback } from "react";
 import { signOut } from "../api/authApi";
 import { getMyInfo } from "../api/userApi";
+import { clearSession, hasSession, sessionVersion, SESSION_MARKER, startSession } from "../api/session";
 
 export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-    const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const [isLoading, setIsLoading] = useState(true);
+    const [isLoading, setIsLoading] = useState(hasSession);
     const [user, setUser] = useState(null);
 
-    const logout = useCallback(async (options = { silent: false }) => {
-        try {
-            if (!options.silent) {
-                await signOut();
-            }
-        } catch (error) {
-            console.error("Logout API error:", error);
-        } finally {
-            localStorage.removeItem("accessToken");
-            localStorage.removeItem("nickname");
-            setIsLoggedIn(false);
-            setUser(null);
+    const login = useCallback(({ accessToken, id, nickname }) => {
+        if (accessToken) startSession(accessToken);
+        setUser(previous => ({ nickname, userId: id ?? previous?.userId }));
+        setIsLoading(false);
+    }, []);
 
-            if (!options.silent) {
-                if (options.message) alert(options.message);
-                window.location.href = "/signin";
+    const logout = useCallback(async () => {
+        const generation = sessionVersion();
+        try {
+            await signOut();
+        } catch (error) {
+            if (error.response?.status !== 401) {
+                alert("서버의 로그아웃을 확인할 수 없습니다. 이 브라우저의 로그인 정보를 지웁니다.");
+            }
+        } finally {
+            if (generation === sessionVersion() || !hasSession()) {
+                clearSession();
+                setUser(null);
+                window.location.replace("/signin");
             }
         }
     }, []);
 
-    const login = (userData) => {
-        setIsLoggedIn(true);
-        setUser({ nickname: userData.nickname, userId: userData.id });
-        if (userData.nickname) {
-            localStorage.setItem("nickname", userData.nickname);
+    useEffect(() => {
+        let active = true;
+        const generation = sessionVersion();
+        const expired = () => {
+            setUser(null);
+            setIsLoading(false);
+        };
+        const onStorage = event => {
+            if (event.key === SESSION_MARKER && !event.newValue) {
+                clearSession();
+                expired();
+            }
+        };
+        window.addEventListener("auth:expired", expired);
+        window.addEventListener("storage", onStorage);
+
+        if (hasSession()) {
+            getMyInfo().then(({ data }) => {
+                if (active && generation === sessionVersion()) login(data.data);
+            }).catch(() => {
+                if (active && generation === sessionVersion()) expired();
+            });
         }
-    };
-
-    useEffect(() => {
-        const validateSession = async () => { 
-            const token = localStorage.getItem("accessToken");
-
-            if (!token) {
-                setIsLoading(false);
-                return;
-            }
-            try {
-                const res = await getMyInfo();
-                setIsLoggedIn(true);
-                setUser({ nickname: res.data.data.nickname, userId: res.data.data.id });
-            } catch (error) {
-                console.error("세션이 만료되었거나 올바르지 않습니다.", error);
-                logout({ silent: true });
-            } finally { 
-                setIsLoading(false);
-            }
-
+        return () => {
+            active = false;
+            window.removeEventListener("auth:expired", expired);
+            window.removeEventListener("storage", onStorage);
         };
-        validateSession();
-    }, [logout]);
-
-    useEffect(() => {
-        const handleAuthLogout = (event) => {
-            const message = event.detail?.message || "세션이 만료되었습니다.";
-            logout({ silent: false, message });
-        };
-
-        window.addEventListener("auth:logout", handleAuthLogout);
-        return () => window.removeEventListener("auth:logout", handleAuthLogout);
-    }, [logout]);
+    }, [login]);
 
     return (
-        <AuthContext.Provider value={{ user, login, isLoggedIn, logout, isLoading }}>
+        <AuthContext.Provider value={{ user, login, isLoggedIn: !!user, logout, isLoading }}>
             {children}
         </AuthContext.Provider>
     );
